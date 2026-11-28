@@ -1,0 +1,150 @@
+# CitSciSort on a laptop: the API, a database, Redis and a mail catcher.
+#
+#   docker compose -f docker-compose.local.yml up -d --build
+#   docker compose -f docker-compose.local.yml exec api python manage.py migrate
+#   docker compose -f docker-compose.local.yml exec api python manage.py seed_local
+#
+# The React app is not in here: it runs on the host, because its dev server
+# wants the host's file watching and there is nothing to gain from a container
+# around it.
+#
+# `LOCAL-DEV.md` at the root of this repository is the whole of the
+# instructions.
+#
+# Every value here is a development constant. Nothing in this file is a secret
+# and nothing in it should ever be one: the stack is meant to be thrown away
+# and made again.
+
+name: citscisort-local
+
+services:
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile.local
+    # 8030, not 8000. A laptop that has the other Ibercivis stacks up already
+    # has something on 8000, 8010 and 8020.
+    ports:
+      - "8030:8000"
+    volumes:
+      # The code, so an edit reloads rather than rebuilds.
+      - ./api:/app
+    environment:
+      SECRET_KEY: local-development-not-a-secret
+      DEBUG: "True"
+      ALLOWED_HOSTS: localhost,127.0.0.1,api
+      SITE_NAME: CitSciSort (local)
+      # Where the React app runs, which is where this API's mail links point.
+      FRONTEND_URL: http://localhost:3020
+      API_PUBLIC_URL: http://localhost:8030
+      CORS_ALLOWED_ORIGINS: http://localhost:3020
+      DB_NAME: citscisort
+      DB_USER: citscisort
+      DB_PASSWORD: citscisort
+      DB_HOST: db
+      DB_PORT: "5432"
+      REDIS_URL: redis://redis:6379/5
+      # Caught by mailpit below, never sent. Email confirmation is mandatory
+      # here as it is on the server, so a form that sends a message has to
+      # have somewhere to send it.
+      EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+      EMAIL_HOST: mailpit
+      EMAIL_PORT: "1025"
+      DEFAULT_FROM_EMAIL: noreply@citscisort.invalid
+      # Signing in with an Ibercivis account. Empty on purpose: the route
+      # answers 404 until somebody fills these in, and `LOCAL-DEV.md` says
+      # where the values come from.
+      IBERCIVIS_ACCOUNT_ISSUER: ${IBERCIVIS_ACCOUNT_ISSUER:-}
+      IBERCIVIS_ACCOUNT_CLIENT_ID: ${IBERCIVIS_ACCOUNT_CLIENT_ID:-}
+      IBERCIVIS_ACCOUNT_CLIENT_SECRET: ${IBERCIVIS_ACCOUNT_CLIENT_SECRET:-}
+      IBERCIVIS_ACCOUNT_REDIRECT_URI: ${IBERCIVIS_ACCOUNT_REDIRECT_URI:-http://localhost:3020/auth/ibercivis/callback}
+    # The Ibercivis sign-in service runs as a separate stack, on its own
+    # Docker network, and this container cannot resolve a `.localhost` name to
+    # anything but itself. So that name is pointed at the host, where that
+    # stack publishes its port. The browser needs no such help: it resolves
+    # `.localhost` to the loopback already.
+    extra_hosts:
+      - "broker.localhost:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  db:
+    # 16, matching the major the server runs. A different major writes a volume
+    # the other cannot read.
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: citscisort
+      POSTGRES_USER: citscisort
+      POSTGRES_PASSWORD: citscisort
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U citscisort -d citscisort"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+
+  # The background worker and the scheduler, so the jobs this project runs on a
+  # timer can be watched rather than guessed at. Same image as the API.
+  worker:
+    build:
+      context: ./api
+      dockerfile: Dockerfile.local
+    command: python manage.py rqworker citscisort_scheduler
+    volumes:
+      - ./api:/app
+    extra_hosts:
+      - "broker.localhost:host-gateway"
+    environment: &api-environment
+      SECRET_KEY: local-development-not-a-secret
+      DEBUG: "True"
+      ALLOWED_HOSTS: localhost,127.0.0.1,api
+      SITE_NAME: CitSciSort (local)
+      FRONTEND_URL: http://localhost:3020
+      API_PUBLIC_URL: http://localhost:8030
+      CORS_ALLOWED_ORIGINS: http://localhost:3020
+      DB_NAME: citscisort
+      DB_USER: citscisort
+      DB_PASSWORD: citscisort
+      DB_HOST: db
+      DB_PORT: "5432"
+      REDIS_URL: redis://redis:6379/5
+      EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+      EMAIL_HOST: mailpit
+      EMAIL_PORT: "1025"
+      DEFAULT_FROM_EMAIL: noreply@citscisort.invalid
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  scheduler:
+    build:
+      context: ./api
+      dockerfile: Dockerfile.local
+    command: python manage.py rqscheduler --queue citscisort_scheduler
+    volumes:
+      - ./api:/app
+    environment: *api-environment
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  # Every message this stack sends, in a web inbox. Nothing leaves the machine,
+  # which is what makes a real address typed into a local form harmless.
+  mailpit:
+    image: axllent/mailpit:v1.28
+    ports:
+      - "8028:8025"
+
+volumes:
+  db:
