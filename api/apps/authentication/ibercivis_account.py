@@ -1,0 +1,282 @@
+"""
+Signing in with an Ibercivis account.
+
+A second way in beside the email and password this project already had, and
+beside Google. The Ibercivis sign-in service is an OpenID Connect provider: the
+React app sends the person there, gets an authorization code back in the
+browser, and posts that code to `POST /api/auth/ibercivis/`. This API redeems
+the code with its own client secret, checks the ID token the service answers
+with, and replies with the same `{"key": ...}` a password sign-in replies with.
+Nothing downstream of sign-in changes.
+
+The four `IBERCIVIS_ACCOUNT_*` settings this reads are declared and explained
+in `config/settings.py`. Nothing about the service is written into this file.
+
+What this module exists for, in one line each:
+
+- `IbercivisAccountAdapter` — the pinned django-allauth reads an account's
+  details from a second, unsigned `userinfo` request. This reads them from the
+  ID token instead, and verifies it.
+- `verify_id_token` — the verification, which no release of this allauth does:
+  signature against the published keys, issuer, audience, expiry and the nonce
+  the browser chose.
+- `KEPT_CLAIMS` — three claims are kept and everything else in the token is
+  dropped, so what this project stores about a person does not grow when the
+  service adds a claim.
+- `VerifierForwardingClient` — dj-rest-auth redeems a code without a PKCE
+  verifier. The code was obtained in a browser, so the service requires one.
+- `IbercivisAccountLoginSerializer` — only a code is accepted, never a token
+  handed in from outside.
+"""
+import logging
+
+import jwt
+from allauth.account.models import EmailAddress
+from allauth.socialaccount.models import SocialAccount
+from allauth.socialaccount.providers.oauth2.client import OAuth2Client, OAuth2Error
+from allauth.socialaccount.providers.openid_connect.views import OpenIDConnectAdapter
+from dj_rest_auth.registration.serializers import SocialLoginSerializer
+from dj_rest_auth.registration.views import SocialLoginView
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.http import Http404
+from rest_framework import serializers
+from rest_framework.permissions import AllowAny
+
+logger = logging.getLogger(__name__)
+
+#: What an arrival is told when the address is taken. The React app says it
+#: before they choose, which is where it is useful; this is the backstop.
+ADDRESS_ALREADY_HAS_AN_ACCOUNT = (
+    'This email address already has an account here. Sign in with your email and '
+    'password instead — an Ibercivis account cannot be used to reach it.'
+)
+
+#: Everything this project keeps out of the ID token. `sub` is the account's
+#: permanent identifier at the service and the only thing this project keys on;
+#: the address and its verified flag are what allauth needs to make an
+#: `EmailAddress` row, which is what password reset and every email this
+#: project sends depend on.
+#:
+#: Anything else the token carries is dropped on purpose, including which way
+#: the person signed in at the service. That is the service's business, it can
+#: change between two sign-ins of the same person, and storing it would make
+#: this project's rows depend on a claim nobody here decides.
+KEPT_CLAIMS = ('sub', 'email', 'email_verified')
+
+#: The signing algorithm this project accepts. Named rather than read off the
+#: token, because `algorithms` is what stops a token from choosing `none` or an
+#: HMAC keyed on something the attacker supplies.
+SIGNING_ALGORITHMS = ('RS256',)
+
+
+def verify_id_token(id_token, *, jwks_uri, issuer, audience, nonce):
+    """Check an ID token and return its claims, or raise `OAuth2Error`.
+
+    Five things are checked, and each one is a way in if it is not:
+
+    - the **signature**, against a key fetched from `jwks_uri` and chosen by
+      the token's own `kid`;
+    - the **issuer**, against the configured address rather than against
+      anything the token or the discovery document says about itself;
+    - the **audience**, which must be this project's client id, so a token
+      minted for another application is refused;
+    - the **expiry**, plus the presence of the claims that make the rest
+      meaningful;
+    - the **nonce**, which the browser chose for this one sign-in, so a token
+      obtained from somewhere else cannot be passed off as the result of it.
+
+    The keys are fetched per sign-in rather than cached in this process. It is
+    one request against the service on a path a person is already waiting on,
+    and the alternative — a cache in each gunicorn worker — would keep serving
+    a key the service has rotated away.
+    """
+    try:
+        signing_key = jwt.PyJWKClient(jwks_uri).get_signing_key_from_jwt(id_token)
+    except jwt.exceptions.PyJWKClientError as error:
+        raise OAuth2Error('Could not read the signing keys of the Ibercivis sign-in service') from error
+
+    try:
+        claims = jwt.decode(
+            id_token,
+            signing_key.key,
+            algorithms=list(SIGNING_ALGORITHMS),
+            audience=audience,
+            issuer=issuer,
+            options={'require': ['exp', 'iat', 'iss', 'aud', 'sub']},
+        )
+    except jwt.PyJWTError as error:
+        raise OAuth2Error('The Ibercivis sign-in service returned an ID token this API refused') from error
+
+    # Checked here and not by `jwt.decode`, which has no notion of a nonce.
+    # `nonce` is falsy when the browser sent none, and an ID token with no
+    # nonce in it is refused for the same reason as one with the wrong nonce:
+    # nothing then ties it to this sign-in.
+    if not nonce or claims.get('nonce') != nonce:
+        raise OAuth2Error('The ID token does not belong to this sign-in')
+
+    # The address is this project's account key, so an address the service has
+    # not confirmed must not become one. The service verifies an address before
+    # it lets anybody finish signing in, so this refuses a state that should
+    # not arise rather than an ordinary person.
+    if claims.get('email_verified') is not True:
+        raise OAuth2Error('The Ibercivis sign-in service did not confirm this address')
+
+    return claims
+
+
+class VerifierForwardingClient(OAuth2Client):
+    """Redeems the code with the PKCE verifier the browser kept.
+
+    dj-rest-auth calls `get_access_token(code)` and passes no verifier, because
+    in its usual flow the code was obtained by this process and the verifier is
+    in the session. Here the browser obtained it, so the verifier arrives in the
+    request body and the serializer below puts it on the request.
+    """
+
+    def get_access_token(self, code, pkce_code_verifier=None):
+        verifier = pkce_code_verifier or getattr(self.request, 'ibercivis_code_verifier', None)
+        return super().get_access_token(code, pkce_code_verifier=verifier)
+
+
+class IbercivisAccountAdapter(OpenIDConnectAdapter):
+    """The Ibercivis sign-in service, read from the ID token it signs.
+
+    Two things it changes about the adapter it inherits from:
+
+    - **It is built with one argument.** dj-rest-auth does
+      `adapter_class(request)`; allauth's OpenID Connect adapter also wants the
+      id of the provider entry it belongs to, which is fixed here.
+    - **`complete_login` reads the ID token.** The inherited one makes a second
+      request to `userinfo` and takes the account's details out of the answer,
+      which carries no signature. That answer arrives over TLS from the
+      service, so it is not forgeable in transit — but it also cannot be shown
+      to have come from the service at all, which is the whole reason an ID
+      token is signed. This one never calls `userinfo`.
+    """
+    client_class = VerifierForwardingClient
+
+    def __init__(self, request):
+        super().__init__(request, settings.IBERCIVIS_ACCOUNT_PROVIDER_ID)
+
+    def complete_login(self, request, app, token, response, **kwargs):
+        id_token = response.get('id_token') if isinstance(response, dict) else None
+        if not id_token:
+            # Refused rather than raising an AttributeError three frames deeper.
+            raise OAuth2Error('The Ibercivis sign-in service returned no ID token')
+
+        claims = verify_id_token(
+            id_token,
+            jwks_uri=self.openid_config['jwks_uri'],
+            issuer=settings.IBERCIVIS_ACCOUNT_ISSUER,
+            audience=app.client_id,
+            nonce=getattr(request, 'ibercivis_nonce', None),
+        )
+        kept = {claim: claims[claim] for claim in KEPT_CLAIMS if claim in claims}
+        return self.get_provider().sociallogin_from_response(request, kept)
+
+
+class IbercivisAccountLoginSerializer(SocialLoginSerializer):
+    """Only an authorization code, and only with the verifier and nonce.
+
+    `access_token` and `id_token` are removed, so nothing a caller already
+    holds can be handed in: this endpoint accepts a code it can redeem itself
+    and nothing else. `code_verifier` and `nonce` are what the browser kept
+    when it started the sign-in, and both are required.
+    """
+    access_token = None
+    id_token = None
+
+    code = serializers.CharField(write_only=True)
+    code_verifier = serializers.CharField(write_only=True)
+    nonce = serializers.CharField(write_only=True)
+
+    def get_social_login(self, adapter, app, token, response):
+        """Refuse an address this project already has an account for.
+
+        allauth would refuse it too, and it is the right answer — but it
+        refuses it by mailing the address and redirecting to its own sign-up
+        page, and this project includes none of allauth's pages, so that path
+        reverses a URL name that does not exist and the request becomes a 500.
+        Refusing here answers 400 and sends no mail.
+
+        It is **not** a lookup by address: nothing is connected, the arrival
+        gets no account at all, and whoever owns the existing one keeps
+        reaching it exactly as before.
+        """
+        login = super().get_social_login(adapter, app, token, response)
+
+        already_known = SocialAccount.objects.filter(
+            provider=settings.IBERCIVIS_ACCOUNT_PROVIDER_ID,
+            uid=login.account.uid,
+        ).exists()
+        if already_known:
+            return login
+
+        # Both tables, because they can disagree: allauth keeps uniqueness on
+        # its own and rows made outside it only ever reach `auth_user.email`.
+        # Case-insensitively, which refuses more than this project's own
+        # sign-in would match — the safe direction for a refusal.
+        for address in (a.email for a in login.email_addresses if a.email):
+            taken = (
+                EmailAddress.objects.filter(email__iexact=address).exists()
+                or get_user_model().objects.filter(email__iexact=address).exists()
+            )
+            if taken:
+                raise serializers.ValidationError(ADDRESS_ALREADY_HAS_AN_ACCOUNT)
+
+        return login
+
+    def validate(self, attrs):
+        # The adapter and the client are built by dj-rest-auth, which hands
+        # neither of them the request body. The request object is the one thing
+        # all three of them hold.
+        request = self._get_request()
+        request.ibercivis_code_verifier = attrs['code_verifier']
+        request.ibercivis_nonce = attrs['nonce']
+        try:
+            return super().validate(attrs)
+        except OAuth2Error as error:
+            # dj-rest-auth catches this around the code redemption and not
+            # around `complete_login`, so a refused ID token would otherwise
+            # leave this endpoint as a 500. Every refusal is a bad request:
+            # what arrived could not be trusted.
+            logger.warning('Refused an Ibercivis account sign-in: %s', error)
+            raise serializers.ValidationError(str(error)) from error
+
+
+class IbercivisAccountLoginView(SocialLoginView):
+    """
+    POST /api/auth/ibercivis/
+
+    Exchanges an authorization code from the Ibercivis sign-in service for this
+    API's own token.
+
+    Request body:
+        {"code": "...", "code_verifier": "...", "nonce": "..."}
+
+    Response: `{"key": "..."}`, the same as `POST /api/auth/login/`.
+
+    An address this project already holds is **refused**; see
+    `ADDRESS_ALREADY_HAS_AN_ACCOUNT` above.
+    """
+    adapter_class = IbercivisAccountAdapter
+    client_class = VerifierForwardingClient
+    serializer_class = IbercivisAccountLoginSerializer
+    permission_classes = [AllowAny]
+
+    def post(self, request, *args, **kwargs):
+        # Nothing to sign in to until somebody has configured the service, and
+        # a 404 says that better than the 500 an empty address would produce.
+        # This branch is deployable before the credentials exist.
+        if not settings.IBERCIVIS_ACCOUNT_ISSUER:
+            raise Http404('Signing in with an Ibercivis account is not configured')
+        return super().post(request, *args, **kwargs)
+
+    @property
+    def callback_url(self):
+        # The one page the service may send a code back to. It is read here
+        # rather than fixed on the class so that a deployment changes it in its
+        # own environment — and it has to be the same string the browser put in
+        # the authorization request, because the service compares them.
+        return settings.IBERCIVIS_ACCOUNT_REDIRECT_URI
