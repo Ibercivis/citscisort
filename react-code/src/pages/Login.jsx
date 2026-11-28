@@ -14,6 +14,7 @@ import {
 } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import IbercivisSignInButton from '../components/IbercivisSignInButton';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -188,10 +189,11 @@ const Login = () => {
                   Forgot password?
                 </Link>
                 <Link component={RouterLink} to="/register" variant="body2">
-                  Don't have an account? Sign up
+                  New to CitSciSort? Create an account
                 </Link>
               </Box>
               <GoogleSignInButton onSuccess={handleGoogleSuccess} />
+              <IbercivisSignInButton />
             </Box>
           </Paper>
         </Stack>

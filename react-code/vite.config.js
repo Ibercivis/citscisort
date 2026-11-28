@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { execSync } from 'node:child_process'
 import { dirname } from 'node:path'
@@ -22,30 +22,45 @@ const appVersion = `${tag}${ahead && ahead !== '0' ? `+${ahead}` : ''}${dirty}`
 const appCommit = git('rev-parse --short HEAD', 'unknown')
 const appBuildDate = new Date().toISOString().slice(0, 10)
 
+// Where `npm run dev` sends /api: the API on this machine by default. This
+// used to be the live API, so `npm run dev` on a laptop read and wrote
+// production without saying so. `VITE_API_PROXY` in `.env` points it
+// somewhere else, and anything that is not this machine is printed once at
+// start-up.
+const LOCAL_API = 'http://localhost:8030'
+const isLocal = (url) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(url)
+
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()],
-  define: {
-    __APP_VERSION__: JSON.stringify(appVersion),
-    __APP_COMMIT__: JSON.stringify(appCommit),
-    __APP_BUILD_DATE__: JSON.stringify(appBuildDate),
-  },
-  optimizeDeps: {
-    include: ['react-joyride'],
-  },
-  server: {
-    proxy: {
-      '/api': {
-        target: 'https://citscisort-api.ibercivis.es',
-        changeOrigin: true,
-        secure: true,
-        configure: (proxy) => {
-          proxy.on('proxyReq', (proxyReq) => {
-            proxyReq.setHeader('Origin', 'https://citscisort-api.ibercivis.es');
-            proxyReq.removeHeader('referer');
-          });
+export default defineConfig(({ mode }) => {
+  const apiProxyTarget = loadEnv(mode, here, '').VITE_API_PROXY || LOCAL_API
+  if (!isLocal(apiProxyTarget)) {
+    console.warn(`\n  The dev server proxies /api to ${apiProxyTarget}, which is not this machine.\n`)
+  }
+
+  return {
+    plugins: [react()],
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __APP_COMMIT__: JSON.stringify(appCommit),
+      __APP_BUILD_DATE__: JSON.stringify(appBuildDate),
+    },
+    optimizeDeps: {
+      include: ['react-joyride'],
+    },
+    server: {
+      proxy: {
+        '/api': {
+          target: apiProxyTarget,
+          changeOrigin: true,
+          secure: apiProxyTarget.startsWith('https:'),
+          configure: (proxy) => {
+            proxy.on('proxyReq', (proxyReq) => {
+              proxyReq.setHeader('Origin', apiProxyTarget);
+              proxyReq.removeHeader('referer');
+            });
+          },
         },
       },
     },
-  },
+  }
 })

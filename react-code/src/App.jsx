@@ -28,6 +28,7 @@ import About from './pages/About';
 import HallOfFame from './pages/HallOfFame';
 import StaffActivity from './pages/StaffActivity';
 import ChallengeDetail from './pages/ChallengeDetail';
+import IbercivisCallback from './pages/IbercivisCallback';
 import ProtectedRoute from './utils/ProtectedRoute';
 
 const COLORS = {
@@ -149,6 +150,8 @@ function App() {
                 <Route element={<Layout />}>
                   <Route path="/login" element={<Login />} />
                   <Route path="/register" element={<Register />} />
+                  {/* Where the Ibercivis sign-in service sends the browser back to. */}
+                  <Route path="/auth/ibercivis/callback" element={<IbercivisCallback />} />
                   <Route path="/reset-password" element={<RequestPasswordReset />} />
                   <Route path="/reset-password/:uid/:token" element={<ConfirmPasswordReset />} />
                   <Route path="/email-confirmation" element={<EmailConfirmation />} />

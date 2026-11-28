@@ -1,0 +1,81 @@
+# The test suites, on the `federation` branch only.
+#
+# This branch is where signing in with an Ibercivis account lives. It is not
+# `main`, and this workflow deliberately does not run there: `main` is what the
+# server follows, and a check of ours has no business gating somebody else's
+# line of development.
+#
+# No services. `config/settings_test.py` already runs on an in-memory SQLite
+# database and puts mail in an in-memory outbox, so there is nothing to start.
+
+name: tests
+
+on:
+  push:
+    branches: [federation]
+  pull_request:
+    branches: [federation]
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          # Django 4.2 supports up to 3.12, and the server's own README asks
+          # for 3.10 or later.
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: api/requirements-core.txt
+
+      # Before installing, so a diverged pin fails with its own message.
+      # `check-core-requirements.sh` says what it is guarding against.
+      - name: every core pin is the pin requirements.txt has
+        run: ./check-core-requirements.sh
+
+      - run: pip install -r requirements-core.txt
+
+      - name: manage.py test
+        # The settings module reads these from the environment and never uses
+        # them: the tests run on SQLite, and nothing here is a credential.
+        env:
+          SECRET_KEY: only-for-the-test-run
+          DEBUG: 'True'
+          DB_NAME: unused
+          DB_USER: unused
+          DB_PASSWORD: unused
+        run: python manage.py test --settings=config.settings_test --verbosity 2
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: react-code
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: react-code/package-lock.json
+
+      # `npm ci` and not `npm install`: the committed lockfile is the tree
+      # that is known to build.
+      - run: npm ci
+
+      - run: npm run test
+
+      # The sign-up page being closed and the Ibercivis button being offered
+      # are asserted above; this says the app still compiles.
+      - run: npm run build
