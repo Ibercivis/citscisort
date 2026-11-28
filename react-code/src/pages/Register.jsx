@@ -130,8 +130,8 @@ const Register = () => {
 
             <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
               You will be taken to Ibercivis to create the account or to sign in, and then
-              brought back here. You accept the Terms of Use and the Privacy Policy on your
-              way in.
+              brought back here. CitSciSort then asks you to accept its Terms of Use and
+              Privacy Policy before you start, as it does for every new account.
             </Typography>
 
             <IbercivisSignInButton label="Continue with an Ibercivis account" />

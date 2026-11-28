@@ -118,9 +118,20 @@ Restart the API container, restart the dev server, and the button appears on
 `/login` and `/register`.
 
 **The callback page is named in three places** — here, the service's own
-registration, and the browser, which uses `window.location.origin`. They have
-to agree; when they do not the service answers `invalid_redirect_uri` before
-anything else happens.
+registration, and the browser. They have to agree, and the browser's default is
+its own origin, which is right whenever that is where the app is really served.
+When it is not, `VITE_IBERCIVIS_ACCOUNT_REDIRECT_URI` in `react-code/.env` is
+how to make them agree rather than a code change.
+
+Two different failures come of a disagreement, and knowing which is which saves
+an hour: the service answers `invalid_redirect_uri` straight away when the
+browser's does not match its registration, and the API fails with
+`invalid_grant` **after** a sign-in that looked fine when the browser's and the
+API's differ from each other.
+
+**A trailing slash on the issuer is taken off** wherever it is set. The ID
+token's `iss` carries none and the check on it is an exact match, so one left in
+would refuse every arrival and say only that the token was refused.
 
 **Two stacks, two networks**, and this is the part that is not obvious. The
 browser resolves `broker.localhost` to the loopback on its own, with no
@@ -135,6 +146,21 @@ extra_hosts:
 
 which points the name at the host, where the other stack publishes its port.
 Without it the code redemption fails with a DNS error and nothing says why.
+
+### The refusals
+
+Five, not four. The ID token is refused when it is signed with a key the
+service does not publish, when its audience is another application, when its
+issuer is not the configured address, when it has expired, and when its nonce is
+not the one this browser chose for this sign-in (or is missing).
+
+The fifth is **an address the service has not confirmed**: `email_verified` must
+be exactly true. The address is this project's account key, so one nobody has
+confirmed must not become one. The service verifies an address before it lets
+anybody finish signing in, so this refuses a state that should not arise — but
+it does mean that if the service ever hands out an unconfirmed address, those
+people cannot sign in here at all, rather than signing in and being asked to
+confirm.
 
 ### What an account created this way is
 
@@ -196,8 +222,8 @@ did.
 
 ## What is blank, and not worth a minute
 
-- **`npm run lint` reports 21 errors**, none of them from this branch. It is not
-  a CI job for that reason.
+- **`npm run lint` is noisy on this project as it stands**, and none of it comes
+  from this branch. That is why it is not a CI job.
 - **The newsletter and engagement emails do not send themselves.**
   `ENGAGEMENT_EMAILS_ENABLED` is off, as it is on the server. Run
   `python manage.py send_engagement_emails --dry-run` to see what would go out.

@@ -14,11 +14,13 @@ the refusals then come from the verification itself. A test that patched
 import json
 import time
 from contextlib import ExitStack, contextmanager
+from copy import deepcopy
 from io import BytesIO
 from unittest.mock import patch
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
+from django.conf import settings as project_settings
 
 ISSUER = 'http://broker.localhost:8080/realms/citsci'
 CLIENT_ID = 'citscisort'
@@ -30,30 +32,50 @@ JWKS_URI = f'{ISSUER}/protocol/openid-connect/certs'
 USERINFO_ENDPOINT = f'{ISSUER}/protocol/openid-connect/userinfo'
 DISCOVERY_URL = f'{ISSUER}/.well-known/openid-configuration'
 
-#: Overridden onto the test settings by every case, so no case depends on what
-#: a deployment happens to have in its environment.
+#: Google's client id during a test run. The real one is not in the environment
+#: of a test run, and the ID token has to carry an audience that matches it.
+GOOGLE_CLIENT_ID = 'google-client-id-for-the-test-run'
+
+
+def _providers():
+    """The providers as this project ships them, with two changes and no more.
+
+    **Google's entry is the real one**, copied from `settings.py` — including
+    whether it connects to an account that already holds the same address,
+    which is the thing the cases about Google assert did not change. Restating
+    it here would have made those cases prove only that the restatement
+    behaves as written. Its credentials are replaced, because a test run has
+    none.
+
+    The Ibercivis entry is added rather than copied: a test run has no issuer
+    configured, so `settings.py` declares no such provider at all.
+    """
+    providers = deepcopy(project_settings.SOCIALACCOUNT_PROVIDERS)
+    providers['google']['APP'] = {
+        'client_id': GOOGLE_CLIENT_ID,
+        'secret': 'not-used-by-any-case-here',
+    }
+    providers['openid_connect'] = {
+        'SCOPE': ['openid', 'email'],
+        'APPS': [{
+            'provider_id': 'ibercivis',
+            'name': 'Ibercivis',
+            'client_id': CLIENT_ID,
+            'secret': CLIENT_SECRET,
+            'settings': {'server_url': ISSUER},
+        }],
+    }
+    return providers
+
+
+#: Overridden onto the test settings by every case, so no case depends on the
+#: address a deployment happens to have in its environment.
 SETTINGS = dict(
     IBERCIVIS_ACCOUNT_ISSUER=ISSUER,
     IBERCIVIS_ACCOUNT_CLIENT_ID=CLIENT_ID,
     IBERCIVIS_ACCOUNT_CLIENT_SECRET=CLIENT_SECRET,
     IBERCIVIS_ACCOUNT_REDIRECT_URI=REDIRECT_URI,
-    SOCIALACCOUNT_PROVIDERS={
-        'google': {
-            'APP': {'client_id': 'google-client-id', 'secret': 'google-secret'},
-            'SCOPE': ['profile', 'email'],
-            'EMAIL_AUTHENTICATION': True,
-        },
-        'openid_connect': {
-            'SCOPE': ['openid', 'email'],
-            'APPS': [{
-                'provider_id': 'ibercivis',
-                'name': 'Ibercivis',
-                'client_id': CLIENT_ID,
-                'secret': CLIENT_SECRET,
-                'settings': {'server_url': ISSUER},
-            }],
-        },
-    },
+    SOCIALACCOUNT_PROVIDERS=_providers(),
 )
 
 # Two keys: the one the service publishes, and one it does not. The second is

@@ -70,6 +70,18 @@ KEPT_CLAIMS = ('sub', 'email', 'email_verified')
 SIGNING_ALGORITHMS = ('RS256',)
 
 
+def configured_issuer():
+    """The service's address, without a trailing slash.
+
+    This value is **compared**, not just fetched: the ID token's `iss` carries
+    no trailing slash and the check on it is an exact match, so an address
+    pasted with one would refuse every arrival for a reason nothing names.
+    `settings.py` strips it on the way in; this strips it on the way out, so a
+    deployment that sets the setting some other way is covered too.
+    """
+    return settings.IBERCIVIS_ACCOUNT_ISSUER.rstrip('/')
+
+
 def verify_id_token(id_token, *, jwks_uri, issuer, audience, nonce):
     """Check an ID token and return its claims, or raise `OAuth2Error`.
 
@@ -168,7 +180,7 @@ class IbercivisAccountAdapter(OpenIDConnectAdapter):
         claims = verify_id_token(
             id_token,
             jwks_uri=self.openid_config['jwks_uri'],
-            issuer=settings.IBERCIVIS_ACCOUNT_ISSUER,
+            issuer=configured_issuer(),
             audience=app.client_id,
             nonce=getattr(request, 'ibercivis_nonce', None),
         )

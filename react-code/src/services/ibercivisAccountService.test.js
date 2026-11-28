@@ -93,10 +93,23 @@ describe('leaving for the Ibercivis sign-in service', () => {
     expect(assigned[0].startsWith(AUTHORIZE)).toBe(true)
   })
 
-  it('sends the service the same callback page the API is configured with', async () => {
+  it('sends the service this app’s own origin by default', async () => {
     await service.startSignIn()
 
     expect(leaving().get('redirect_uri')).toBe('http://localhost:3020/auth/ibercivis/callback')
+  })
+
+  it('can be told the callback page instead, for when the origin is not it', async () => {
+    // The API redeems the code with its own copy of this address, so the two
+    // have to agree. Served somewhere the API's FRONTEND_URL does not name,
+    // the default is wrong and this is how it is made right.
+    vi.resetModules()
+    vi.stubEnv('VITE_IBERCIVIS_ACCOUNT_REDIRECT_URI', 'https://citscisort.example/auth/ibercivis/callback')
+    const configured = await import('./ibercivisAccountService')
+
+    await configured.startSignIn()
+
+    expect(leaving().get('redirect_uri')).toBe('https://citscisort.example/auth/ibercivis/callback')
   })
 
   it('chooses a fresh verifier, state and nonce every time', async () => {

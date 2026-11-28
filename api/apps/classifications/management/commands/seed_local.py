@@ -5,9 +5,9 @@ Fill a local database with enough to click through CitSciSort.
     python manage.py seed_local --reset    # undo exactly what this made, then redo it
 
 Two halves. The abstracts are real, read from `local_dev/abstracts.json`;
-everything about a person — the accounts, their profiles, their work, their
-debate and the author line on each paper — is invented here. Nothing is copied
-from the server.
+everything about a human being — the accounts, their profiles, their work,
+their debate and the author line on each paper — is invented here. Nothing is
+copied from the server.
 
 `LOCAL-DEV.md` at the root of this repository says what that buys and what each
 seeded account is for. This file is the mechanism.
@@ -43,10 +43,10 @@ SNAPSHOT = pathlib.Path(settings.BASE_DIR) / 'local_dev' / 'abstracts.json'
 #: nowhere (RFC 2606).
 DOMAIN = 'example.invalid'
 
-#: The accounts, and what each one is for. The password is the same for all of
-#: them on purpose: this database is meant to be thrown away.
+#: What each seeded account is for. One password for all of them on purpose:
+#: this database is meant to be thrown away.
 PASSWORD = 'local-development-password'
-PEOPLE = [
+ACCOUNTS = [
     {
         'email': f'ada@{DOMAIN}',
         'first_name': 'Ada',
@@ -139,6 +139,10 @@ REFERENCE_DATA = [
 
 PUBLICATION_TYPES = [Abstract.JOURNAL, Abstract.CONFERENCE, Abstract.BOOK]
 
+#: How many days back an account that classified looks active, so the streak
+#: on the dashboard is not always zero.
+ACTIVE_DAYS = 4
+
 
 class Command(BaseCommand):
     help = 'Fill a local database with real abstracts and invented accounts'
@@ -170,11 +174,11 @@ class Command(BaseCommand):
                 call_command(command, verbosity=0)
 
             abstracts = self.make_abstracts()
-            people = self.make_people()
-            self.make_classifications(people, abstracts)
-            self.make_debate(people, abstracts)
+            accounts = self.make_accounts()
+            self.make_classifications(accounts, abstracts)
+            self.make_debate(accounts, abstracts)
 
-        self.report(people, abstracts)
+        self.report(accounts, abstracts)
 
     # -- guards ------------------------------------------------------------
 
@@ -234,11 +238,11 @@ class Command(BaseCommand):
 
     # -- the invented half -------------------------------------------------
 
-    def make_people(self):
+    def make_accounts(self):
         now = timezone.now()
-        people = []
-        for spec in PEOPLE:
-            person = User.objects.create_user(
+        accounts = []
+        for spec in ACCOUNTS:
+            user = User.objects.create_user(
                 username=spec['email'].split('@')[0],
                 email=spec['email'],
                 password=PASSWORD,
@@ -248,15 +252,15 @@ class Command(BaseCommand):
             # Verified, so the account can sign in: this project requires a
             # confirmed address and no mail can be read in a container.
             EmailAddress.objects.create(
-                user=person, email=person.email, verified=True, primary=True,
+                user=user, email=user.email, verified=True, primary=True,
             )
-            # `person.classification_profile` and not a fresh query: a
+            # `user.classification_profile` and not a fresh query: a
             # `post_save` on Classification re-saves whatever profile object
             # is cached on the user, so a second copy loaded here would be
             # written back over these fields the moment the first
             # classification is made.
-            profile = getattr(person, 'classification_profile', None) \
-                or UserProfile.objects.create(user=person)
+            profile = getattr(user, 'classification_profile', None) \
+                or UserProfile.objects.create(user=user)
             profile.first_name = spec['first_name']
             profile.last_name = spec['last_name']
             profile.institution = spec['institution']
@@ -270,19 +274,19 @@ class Command(BaseCommand):
                 profile.privacy_version_accepted = settings.CURRENT_PRIVACY_VERSION
                 profile.privacy_accepted_at = now
             profile.save()
-            Token.objects.get_or_create(user=person)
-            people.append((spec, person))
-        return people
+            Token.objects.get_or_create(user=user)
+            accounts.append((spec, user))
+        return accounts
 
-    def make_classifications(self, people, abstracts):
+    def make_classifications(self, accounts, abstracts):
         now = timezone.now()
         made = 0
-        for spec, person in people:
+        for spec, user in accounts:
             for offset in range(spec['classifications']):
                 abstract = abstracts[(made + offset) % len(abstracts)]
                 main = MAIN_CODES[offset % len(MAIN_CODES)]
                 Classification.objects.create(
-                    user=person,
+                    user=user,
                     abstract=abstract,
                     main_classification=main,
                     meta_aspects=(
@@ -296,11 +300,13 @@ class Command(BaseCommand):
 
             # The daily-count and day-streak screens read these rows, and
             # nothing else here produces them: `created_at` on a
-            # Classification is `auto_now_add`, so every seeded one is today.
-            for day in range(spec['classifications'] and 4):
-                DailyActivity.objects.get_or_create(
-                    user=person, date=(now - timedelta(days=day)).date(),
-                )
+            # Classification is `auto_now_add`, so every seeded one is today
+            # and no streak would show. Only for somebody who classified.
+            if spec['classifications']:
+                for day in range(ACTIVE_DAYS):
+                    DailyActivity.objects.get_or_create(
+                        user=user, date=(now - timedelta(days=day)).date(),
+                    )
 
         # A classification nobody is attached to any more: the shape left
         # behind when somebody deletes their account and asks for the work to
@@ -314,7 +320,7 @@ class Command(BaseCommand):
         # newly created row, and the column is nullable. Account deletion
         # avoids it because `.update()` sends no `post_save`.
         orphaned = Classification.objects.create(
-            user=people[0][1],
+            user=accounts[0][1],
             abstract=abstracts[-1],
             main_classification='main_scientific_results',
             comments='',
@@ -341,8 +347,8 @@ class Command(BaseCommand):
             },
         )
 
-    def make_debate(self, people, abstracts):
-        (_, ada), (_, bruno) = people[0], people[1]
+    def make_debate(self, accounts, abstracts):
+        (_, ada), (_, bruno) = accounts[0], accounts[1]
         debate = AbstractDebate.objects.create(
             abstract=abstracts[1],
             initiator=ada,
@@ -369,14 +375,14 @@ class Command(BaseCommand):
 
     # -- what it made ------------------------------------------------------
 
-    def report(self, people, abstracts):
+    def report(self, accounts, abstracts):
         self.stdout.write(self.style.SUCCESS(
-            f'\nSeeded {len(abstracts)} abstracts and {len(people)} accounts.'
+            f'\nSeeded {len(abstracts)} abstracts and {len(accounts)} accounts.'
         ))
         self.stdout.write(f'Every account signs in with the password: {PASSWORD}\n')
-        for spec, person in people:
-            token = Token.objects.get(user=person).key
-            self.stdout.write(f'  {person.email:<28} {spec["for"]}')
+        for spec, user in accounts:
+            token = Token.objects.get(user=user).key
+            self.stdout.write(f'  {user.email:<28} {spec["for"]}')
             self.stdout.write(f'  {"":<28} token {token}')
         self.stdout.write(
             '\nThe abstracts are real (OpenAlex, CC0). Every account, profile, '

@@ -24,9 +24,24 @@ const CLIENT_ID = import.meta.env.VITE_IBERCIVIS_ACCOUNT_CLIENT_ID || '';
 /** Where the verifier, state and nonce wait for the browser to come back. */
 const ROUND_TRIP = 'ibercivis-account-sign-in';
 
-/** The page the service sends the code back to. The API is configured with the
- *  same address and the service has it registered; all three have to agree. */
+/** The page the service sends the code back to. */
 export const callbackPath = '/auth/ibercivis/callback';
+
+/**
+ * The exact address this app asks the service to send the code to.
+ *
+ * Three places name it — here, the API's `IBERCIVIS_ACCOUNT_REDIRECT_URI`, and
+ * the registration the service holds — and all three have to be the same
+ * string. The API redeems the code with its own copy, so a disagreement is an
+ * `invalid_grant` after a sign-in that looked fine.
+ *
+ * It defaults to this app's own origin, which is right whenever the API's
+ * `FRONTEND_URL` is where the app is really served. `VITE_IBERCIVIS_ACCOUNT_REDIRECT_URI`
+ * is the way to make them agree when it is not, rather than a code change.
+ */
+export const redirectUri = () =>
+  import.meta.env.VITE_IBERCIVIS_ACCOUNT_REDIRECT_URI
+  || `${window.location.origin}${callbackPath}`;
 
 /** Whether to offer this way in at all. Unconfigured, the button is not shown
  *  rather than shown and broken. */
@@ -78,7 +93,7 @@ export async function startSignIn() {
   const query = new URLSearchParams({
     client_id: CLIENT_ID,
     response_type: 'code',
-    redirect_uri: `${window.location.origin}${callbackPath}`,
+    redirect_uri: redirectUri(),
     // Only what is needed to know who signed in; `config/settings.py` in the
     // API says what that leaves out and why.
     scope: 'openid email',
@@ -140,4 +155,4 @@ export async function completeSignIn(search) {
   return { key: data.key, user: person };
 }
 
-export default { isConfigured, startSignIn, completeSignIn, callbackPath };
+export default { isConfigured, startSignIn, completeSignIn, callbackPath, redirectUri };

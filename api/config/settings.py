@@ -348,7 +348,11 @@ GOOGLE_CLIENT_SECRET = config('GOOGLE_CLIENT_SECRET', default='')
 # to, and it has to be the same string in three places: here, the registration
 # held by the service, and the React app that serves that page. The service
 # compares them and answers `invalid_redirect_uri` when they disagree.
-IBERCIVIS_ACCOUNT_ISSUER = config('IBERCIVIS_ACCOUNT_ISSUER', default='')
+# `rstrip('/')` because this is compared, not just fetched: the ID token's
+# `iss` carries no trailing slash, and the check on it is an exact match. A
+# value pasted with one would refuse every arrival, and the discovery URL would
+# come out double-slashed.
+IBERCIVIS_ACCOUNT_ISSUER = config('IBERCIVIS_ACCOUNT_ISSUER', default='').rstrip('/')
 IBERCIVIS_ACCOUNT_CLIENT_ID = config('IBERCIVIS_ACCOUNT_CLIENT_ID', default='')
 IBERCIVIS_ACCOUNT_CLIENT_SECRET = config('IBERCIVIS_ACCOUNT_CLIENT_SECRET', default='')
 IBERCIVIS_ACCOUNT_REDIRECT_URI = config(

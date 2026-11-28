@@ -17,20 +17,20 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from rest_framework.authtoken.models import Token
 
+from . import ibercivis_service as service
 from apps.authentication.ibercivis_account import (
     KEPT_CLAIMS,
     SIGNING_ALGORITHMS,
     IbercivisAccountLoginView,
+    configured_issuer,
 )
-
-from . import ibercivis_service as service
 
 User = get_user_model()
 
 SIGN_IN = '/api/auth/ibercivis/'
 
 
-def google_id_token(*, email, subject='google-subject-1', audience='google-client-id'):
+def google_id_token(*, email, subject='google-subject-1', audience=service.GOOGLE_CLIENT_ID):
     """An ID token as Google's adapter reads one.
 
     It is not signed with anything in particular, and that is not this test's
@@ -81,6 +81,23 @@ class TheServiceAddressIsConfiguration(TestCase):
         self.assertEqual(stand_in.discovery_requests, [service.DISCOVERY_URL])
         self.assertEqual(stand_in.token_requests[0]['url'], service.TOKEN_ENDPOINT)
 
+    @override_settings(**{**service.SETTINGS, 'IBERCIVIS_ACCOUNT_ISSUER': service.ISSUER + '/'})
+    def test_an_issuer_configured_with_a_trailing_slash_still_signs_people_in(self):
+        """The ID token's `iss` carries no trailing slash and the check on it
+        is an exact match, so an address pasted with one would refuse every
+        arrival — and say only that the token was refused."""
+        with service.signing_in():
+            response = self.client.post(
+                SIGN_IN,
+                {'code': 'c', 'code_verifier': 'v', 'nonce': 'the-nonce-the-browser-chose'},
+                content_type='application/json',
+            )
+
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def test_the_issuer_the_verification_compares_never_ends_in_a_slash(self):
+        self.assertFalse(configured_issuer().endswith('/'))
+
     @override_settings(IBERCIVIS_ACCOUNT_ISSUER='')
     def test_with_no_service_configured_the_route_answers_404(self):
         response = self.client.post(
@@ -121,6 +138,9 @@ class ConnectingByAddressIsGooglesAlone(TestCase):
         self.assertFalse(settings.SOCIALACCOUNT_EMAIL_AUTHENTICATION)
 
     def test_it_is_on_for_google(self):
+        # The cases in GoogleSignInIsUnchanged run against this very value:
+        # the stand-in copies `settings.py`'s google entry rather than
+        # restating it.
         self.assertTrue(
             settings.SOCIALACCOUNT_PROVIDERS['google']['EMAIL_AUTHENTICATION'],
         )
