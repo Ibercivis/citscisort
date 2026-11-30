@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -11,10 +11,18 @@ import { MemoryRouter } from 'react-router-dom'
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ isAuthenticated: false }),
 }))
+// Mutable, because the page has to be read in both states: the sign-in
+// switched on, and the sign-in not configured, which is what a deployment of
+// this branch gets until somebody sets the four values.
+const mockIbercivis = { configured: true }
 vi.mock('../services/ibercivisAccountService', () => ({
-  isConfigured: () => true,
+  isConfigured: () => mockIbercivis.configured,
   startSignIn: vi.fn(),
 }))
+
+beforeEach(() => {
+  mockIbercivis.configured = true
+})
 
 const page = async () => {
   const { default: Register } = await import('./Register')
@@ -67,5 +75,38 @@ describe('the page that used to take registrations', () => {
 
     expect(screen.getByRole('link', { name: /terms of use/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /privacy policy/i })).toBeInTheDocument()
+  })
+})
+
+describe('the same page where the Ibercivis sign-in is not configured', () => {
+  beforeEach(() => {
+    mockIbercivis.configured = false
+  })
+
+  it('promises no trip it cannot start', async () => {
+    await page()
+
+    expect(screen.queryByRole('button', { name: /continue with an ibercivis account/i }))
+      .not.toBeInTheDocument()
+    expect(screen.queryByText(/You will be taken to Ibercivis/i)).not.toBeInTheDocument()
+  })
+
+  it('says instead that no account can be made here', async () => {
+    await page()
+
+    expect(screen.getByText(/New accounts cannot be created on this site/i)).toBeInTheDocument()
+  })
+
+  it('still sends whoever already has an account to the sign-in page', async () => {
+    await page()
+
+    expect(screen.getByRole('link', { name: /^sign in$/i })).toHaveAttribute('href', '/login')
+  })
+
+  it('still offers no form, so nothing replaces the one that went', async () => {
+    const { container } = await page()
+
+    expect(container.querySelectorAll('form')).toHaveLength(0)
+    expect(container.querySelectorAll('input')).toHaveLength(0)
   })
 })

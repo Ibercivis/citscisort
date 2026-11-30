@@ -12,6 +12,7 @@ import {
 } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
 import IbercivisSignInButton from '../components/IbercivisSignInButton';
+import { isConfigured } from '../services/ibercivisAccountService';
 
 /**
  * New accounts are made with an Ibercivis account, not here.
@@ -28,10 +29,16 @@ import IbercivisSignInButton from '../components/IbercivisSignInButton';
  * What has not changed: everybody who already has an account on CitSciSort
  * keeps signing in exactly as before, with their email and password or with
  * Google, and nothing about that has an end date.
+ *
+ * The page reads `isConfigured()` for the same reason the button does. Where
+ * the Ibercivis sign-in is not switched on there is nothing to send anybody
+ * to, and copy promising a trip that cannot start is worse than the 404 this
+ * route was kept to avoid.
  */
 const Register = () => {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const ibercivisAvailable = isConfigured();
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -118,23 +125,33 @@ const Register = () => {
             }}
           >
             <Typography component="h1" variant="h5" align="center" gutterBottom>
-              Create an account
+              {ibercivisAvailable ? 'Create an account' : 'Accounts on CitSciSort'}
             </Typography>
 
-            <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
-              New accounts on CitSciSort are created with an <strong>Ibercivis
-              account</strong>: one account across the Ibercivis projects, so there is one
-              password to remember instead of one per project. CitSciSort no longer has a
-              sign-up form of its own.
-            </Typography>
+            {ibercivisAvailable ? (
+              <>
+                <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
+                  New accounts on CitSciSort are created with an <strong>Ibercivis
+                  account</strong>: one account across the Ibercivis projects, so there is one
+                  password to remember instead of one per project. CitSciSort no longer has a
+                  sign-up form of its own.
+                </Typography>
 
-            <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
-              You will be taken to Ibercivis to create the account or to sign in, and then
-              brought back here. CitSciSort then asks you to accept its Terms of Use and
-              Privacy Policy before you start, as it does for every new account.
-            </Typography>
+                <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
+                  You will be taken to Ibercivis to create the account or to sign in, and then
+                  brought back here. CitSciSort then asks you to accept its Terms of Use and
+                  Privacy Policy before you start, as it does for every new account.
+                </Typography>
 
-            <IbercivisSignInButton label="Continue with an Ibercivis account" />
+                <IbercivisSignInButton label="Continue with an Ibercivis account" />
+              </>
+            ) : (
+              <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
+                New accounts cannot be created on this site at the moment. CitSciSort no
+                longer has a sign-up form of its own, and the Ibercivis account that
+                replaces it is not switched on here yet.
+              </Typography>
+            )}
 
             <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
               <Typography variant="body2" color="text.secondary">
