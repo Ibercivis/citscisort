@@ -157,9 +157,12 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         self.guard()
 
-        if options['reset']:
-            self.undo()
-
+        # Before `--reset` deletes anything. This check used to run after
+        # `undo()`, which made the refusal worthless on the one database it
+        # was written for: `DEBUG` is on, so `guard()` passes, and a single
+        # account this command did not create -- which clicking a sign-in with
+        # an Ibercivis account through locally leaves behind -- cost every
+        # seeded account and every abstract before the error was raised.
         existing = User.objects.exclude(email__endswith=f'@{DOMAIN}')
         if existing.exists():
             raise CommandError(
@@ -168,7 +171,13 @@ class Command(BaseCommand):
                 f'fresh database, or delete those accounts first.'
             )
 
+        # `--reset` is inside the transaction, so a rebuild that fails part of
+        # the way through puts back what it deleted instead of leaving an
+        # empty database and a traceback.
         with transaction.atomic():
+            if options['reset']:
+                self.undo()
+
             for command in REFERENCE_DATA:
                 self.stdout.write(f'  {command}')
                 call_command(command, verbosity=0)
