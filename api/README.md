@@ -87,6 +87,8 @@ Los siguientes endpoints están disponibles para la autenticación:
 
 - `POST /api/auth/registration/` - Registro de nuevo usuario
 - `POST /api/auth/login/` - Login
+- `POST /api/auth/ibercivis/` - Login con una cuenta Ibercivis (ver
+  `apps/authentication/ibercivis_account.py`; devuelve 404 si no está configurado)
 - `POST /api/auth/logout/` - Logout
 - `GET /api/auth/user/` - Obtener usuario actual
 - `PUT/PATCH /api/auth/user/` - Actualizar usuario actual

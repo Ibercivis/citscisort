@@ -1,0 +1,35 @@
+# The API, for running CitSciSort on a laptop. Nothing deploys from this.
+#
+# Python 3.12 because Django 4.2 — the version `requirements.txt` pins —
+# supports up to 3.12, and this project's own README asks for 3.10 or later.
+# 3.13 is not a free upgrade here: Django 4.2 trips over it in places, and the
+# version that supports it is not ours to pick.
+FROM python:3.12-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    DJANGO_SETTINGS_MODULE=config.settings
+
+# libpq for psycopg2, and nothing else: `requirements-core.txt` is the set of
+# packages this project imports, and none of the rest needs a system library.
+RUN apt-get update \
+ && apt-get install --no-install-recommends -y libpq5 \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# The dependency list, and the check that it has not drifted from
+# `requirements.txt`. The check runs here rather than only in CI so that an
+# image built from a stale list fails at build time with a message that says
+# which pin.
+COPY requirements.txt requirements-core.txt check-core-requirements.sh ./
+RUN ./check-core-requirements.sh \
+ && pip install --no-cache-dir -r requirements-core.txt
+
+COPY . .
+
+EXPOSE 8000
+
+# `runserver` and not gunicorn: this is for reading tracebacks and watching
+# code reload, which is the whole reason the image exists.
+CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]

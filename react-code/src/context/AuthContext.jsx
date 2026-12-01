@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import authService from '../services/authService';
 import googleAuthService from '../services/googleAuthService';
+import { completeSignIn as completeIbercivisAccountSignIn } from '../services/ibercivisAccountService';
 import legalService from '../services/legalService';
 import api from '../services/api';
 
@@ -61,13 +62,22 @@ export const AuthProvider = ({ children }) => {
     return data;
   };
 
-  const register = async (email, password1, password2, first_name = '', last_name = '', prefs = {}) => {
-    const data = await authService.register(email, password1, password2, first_name, last_name, prefs);
+  const loginWithGoogle = async (tokenResponse) => {
+    const data = await googleAuthService.loginWithGoogle(tokenResponse);
+    if (data.user) {
+      setUser(data.user);
+      await checkLegalStatus();
+      refreshStaffFlag();
+    }
     return data;
   };
 
-  const loginWithGoogle = async (tokenResponse) => {
-    const data = await googleAuthService.loginWithGoogle(tokenResponse);
+  // The second half of signing in with an Ibercivis account: the callback page
+  // hands over the query string the service came back with, and this posts the
+  // code to the API. Shaped like loginWithGoogle on purpose — what follows a
+  // sign-in is the same whichever way in was used.
+  const completeIbercivisSignIn = async (search) => {
+    const data = await completeIbercivisAccountSignIn(search);
     if (data.user) {
       setUser(data.user);
       await checkLegalStatus();
@@ -86,8 +96,8 @@ export const AuthProvider = ({ children }) => {
   const value = {
     user,
     login,
-    register,
     loginWithGoogle,
+    completeIbercivisSignIn,
     logout,
     isAuthenticated: !!user,
     isStaff,

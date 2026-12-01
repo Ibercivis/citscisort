@@ -54,6 +54,9 @@ INSTALLED_APPS = [
     'allauth.account',
     'allauth.socialaccount',
     'allauth.socialaccount.providers.google',
+    # Signing in with an Ibercivis account. The provider entry it needs is
+    # declared further down, and only when an issuer is configured.
+    'allauth.socialaccount.providers.openid_connect',
     'dj_rest_auth',
     'dj_rest_auth.registration',
     'django_ses',
@@ -334,6 +337,31 @@ REST_AUTH = {
 GOOGLE_CLIENT_ID = config('GOOGLE_CLIENT_ID', default='')
 GOOGLE_CLIENT_SECRET = config('GOOGLE_CLIENT_SECRET', default='')
 
+# Ibercivis account sign-in (apps/authentication/ibercivis_account.py).
+#
+# Four values, all of them configuration, so the service's address is in the
+# environment and not in the code. Unset ISSUER switches the whole thing off:
+# no provider entry below, and no `POST /api/auth/ibercivis/` route, so this
+# branch is safe to deploy before anybody has the credentials.
+#
+# REDIRECT_URI is the one page the service may send an authorization code back
+# to, and it has to be the same string in three places: here, the registration
+# held by the service, and the React app that serves that page. The service
+# compares them and answers `invalid_redirect_uri` when they disagree.
+# `rstrip('/')` for the reason `configured_issuer()` gives in
+# apps/authentication/ibercivis_account.py.
+IBERCIVIS_ACCOUNT_ISSUER = config('IBERCIVIS_ACCOUNT_ISSUER', default='').rstrip('/')
+IBERCIVIS_ACCOUNT_CLIENT_ID = config('IBERCIVIS_ACCOUNT_CLIENT_ID', default='')
+IBERCIVIS_ACCOUNT_CLIENT_SECRET = config('IBERCIVIS_ACCOUNT_CLIENT_SECRET', default='')
+IBERCIVIS_ACCOUNT_REDIRECT_URI = config(
+    'IBERCIVIS_ACCOUNT_REDIRECT_URI',
+    default=f'{FRONTEND_URL}/auth/ibercivis/callback',
+)
+# What a `SocialAccount` row created this way carries in its `provider`
+# column, and the id the provider entry below is registered under. Not
+# configuration: changing it would orphan every account already stored.
+IBERCIVIS_ACCOUNT_PROVIDER_ID = 'ibercivis'
+
 SOCIALACCOUNT_PROVIDERS = {
     'google': {
         'APP': {
@@ -347,11 +375,43 @@ SOCIALACCOUNT_PROVIDERS = {
         'AUTH_PARAMS': {
             'access_type': 'online',
         },
-    }
+        # Signing in with Google reaches an account that already holds the
+        # same address. This used to be set for every provider at once, which
+        # is how it ends up applying to one added later; it is declared here,
+        # for Google alone, so that it keeps doing exactly what it did.
+        'EMAIL_AUTHENTICATION': True,
+    },
 }
 
-# Allow login without requiring a social app in the DB (use settings instead)
-SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
+# Declared only when configured: an entry with an empty address would send
+# people to nowhere, and allauth cannot tell the difference.
+if IBERCIVIS_ACCOUNT_ISSUER:
+    SOCIALACCOUNT_PROVIDERS['openid_connect'] = {
+        # `openid` for the sign-in itself and `email` for the address. Nothing
+        # else is asked for: a name, a picture or anything else about the
+        # person belongs to this project's own profile, and a claim this API
+        # does not ask for is one it cannot accidentally store.
+        'SCOPE': ['openid', 'email'],
+        'APPS': [
+            {
+                'provider_id': IBERCIVIS_ACCOUNT_PROVIDER_ID,
+                # Shown wherever allauth names the provider.
+                'name': 'Ibercivis',
+                'client_id': IBERCIVIS_ACCOUNT_CLIENT_ID,
+                'secret': IBERCIVIS_ACCOUNT_CLIENT_SECRET,
+                'settings': {'server_url': IBERCIVIS_ACCOUNT_ISSUER},
+            },
+        ],
+        # Deliberately **not** 'EMAIL_AUTHENTICATION'. An Ibercivis account
+        # arriving at an address this project already holds is refused rather
+        # than let into that account, and the sign-in page says so before
+        # anybody chooses it. Connecting the two is a separate decision that
+        # needs more evidence than a matching address.
+    }
+
+# Switched off globally and set per provider above. Google keeps the behaviour
+# it had; nothing a later integration adds inherits it by default.
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
 SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
 
 OLD_PASSWORD_FIELD_ENABLED = True

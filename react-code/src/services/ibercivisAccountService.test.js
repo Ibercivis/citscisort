@@ -1,0 +1,236 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+/**
+ * The browser's half of signing in with an Ibercivis account.
+ *
+ * What is worth asserting here is what the browser keeps and what it sends:
+ * a PKCE challenge the service can check, a `state` it will not accept back
+ * altered, and a `nonce` that reaches the API so the API can tie the ID token
+ * to this one sign-in. The ID token itself is never seen here, which is the
+ * point of the shape.
+ */
+
+const ISSUER = 'http://ibercivis-account.invalid/realms/citsci'
+const CLIENT_ID = 'citscisort'
+const AUTHORIZE = `${ISSUER}/protocol/openid-connect/auth`
+
+vi.mock('./api', () => ({
+  default: {
+    post: vi.fn(),
+    get: vi.fn(),
+  },
+}))
+
+let api
+let service
+let assigned
+let requested
+
+beforeEach(async () => {
+  vi.resetModules()
+  vi.stubEnv('VITE_IBERCIVIS_ACCOUNT_ISSUER', ISSUER)
+  vi.stubEnv('VITE_IBERCIVIS_ACCOUNT_CLIENT_ID', CLIENT_ID)
+
+  assigned = []
+  requested = []
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: { origin: 'http://localhost:3020', assign: (url) => assigned.push(url) },
+  })
+
+  // `oauth4webapi` reads the discovery document off a real `Response`: it
+  // checks the status and the content type before the JSON.
+  globalThis.fetch = vi.fn(async (url) => {
+    requested.push(String(url))
+    return new Response(
+      JSON.stringify({
+        issuer: ISSUER,
+        authorization_endpoint: AUTHORIZE,
+        token_endpoint: `${ISSUER}/protocol/openid-connect/token`,
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    )
+  })
+
+  api = (await import('./api')).default
+  api.post.mockResolvedValue({ data: { key: 'the-api-token' } })
+  api.get.mockResolvedValue({ data: { pk: 1, email: 'arrival@example.invalid' } })
+  service = await import('./ibercivisAccountService')
+})
+
+const leaving = () => new URL(assigned[0]).searchParams
+
+describe('leaving for the Ibercivis sign-in service', () => {
+  it('asks only for a code, never for a token in the browser', async () => {
+    await service.startSignIn()
+
+    expect(leaving().get('response_type')).toBe('code')
+  })
+
+  it('carries a PKCE challenge, hashed rather than sent in the clear', async () => {
+    await service.startSignIn()
+
+    const sent = leaving()
+    const kept = JSON.parse(sessionStorage.getItem('ibercivis-account-sign-in'))
+    expect(sent.get('code_challenge_method')).toBe('S256')
+    expect(sent.get('code_challenge')).not.toBe(kept.verifier)
+    expect(sent.get('code_challenge')).toMatch(/^[\w-]{43}$/)
+  })
+
+  it('carries a state and a nonce, and keeps both for the way back', async () => {
+    await service.startSignIn()
+
+    const sent = leaving()
+    const kept = JSON.parse(sessionStorage.getItem('ibercivis-account-sign-in'))
+    expect(sent.get('state')).toBe(kept.state)
+    expect(sent.get('nonce')).toBe(kept.nonce)
+    expect(kept.nonce.length).toBeGreaterThan(20)
+  })
+
+  it('asks for nothing about the person beyond who they are', async () => {
+    await service.startSignIn()
+
+    expect(leaving().get('scope')).toBe('openid email')
+  })
+
+  it('reads the service’s own endpoints instead of assembling them', async () => {
+    await service.startSignIn()
+
+    expect(requested).toContain(`${ISSUER}/.well-known/openid-configuration`)
+    expect(assigned[0].startsWith(AUTHORIZE)).toBe(true)
+  })
+
+  it('sends the service this app’s own origin by default', async () => {
+    await service.startSignIn()
+
+    expect(leaving().get('redirect_uri')).toBe('http://localhost:3020/auth/ibercivis/callback')
+  })
+
+  it('can be told the callback page instead, for when the origin is not it', async () => {
+    // The API redeems the code with its own copy of this address, so the two
+    // have to agree. Served somewhere the API's FRONTEND_URL does not name,
+    // the default is wrong and this is how it is made right.
+    vi.resetModules()
+    vi.stubEnv('VITE_IBERCIVIS_ACCOUNT_REDIRECT_URI', 'https://citscisort.example/auth/ibercivis/callback')
+    const configured = await import('./ibercivisAccountService')
+
+    await configured.startSignIn()
+
+    expect(leaving().get('redirect_uri')).toBe('https://citscisort.example/auth/ibercivis/callback')
+  })
+
+  it('chooses a fresh verifier, state and nonce every time', async () => {
+    await service.startSignIn()
+    const first = JSON.parse(sessionStorage.getItem('ibercivis-account-sign-in'))
+    await service.startSignIn()
+    const second = JSON.parse(sessionStorage.getItem('ibercivis-account-sign-in'))
+
+    expect(second.verifier).not.toBe(first.verifier)
+    expect(second.state).not.toBe(first.state)
+    expect(second.nonce).not.toBe(first.nonce)
+  })
+})
+
+describe('coming back with a code', () => {
+  const start = async () => {
+    await service.startSignIn()
+    return JSON.parse(sessionStorage.getItem('ibercivis-account-sign-in'))
+  }
+
+  it('hands the code to this project’s API with the verifier and the nonce', async () => {
+    const kept = await start()
+
+    await service.completeSignIn(`?code=a-code&state=${kept.state}`)
+
+    expect(api.post).toHaveBeenCalledWith('/api/auth/ibercivis/', {
+      code: 'a-code',
+      code_verifier: kept.verifier,
+      nonce: kept.nonce,
+    })
+  })
+
+  it('keeps the token the API answers with', async () => {
+    const kept = await start()
+
+    await service.completeSignIn(`?code=a-code&state=${kept.state}`)
+
+    expect(localStorage.getItem('token')).toBe('the-api-token')
+  })
+
+  it('refuses a state the service did not come back with', async () => {
+    await start()
+
+    await expect(
+      service.completeSignIn('?code=a-code&state=someone-elses-state'),
+    ).rejects.toThrow(/did not start in this browser/)
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('refuses a code when this browser started no sign-in', async () => {
+    await expect(
+      service.completeSignIn('?code=a-code&state=whatever'),
+    ).rejects.toThrow(/did not start in this browser/)
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('reports what the service refused, rather than posting anything', async () => {
+    const kept = await start()
+
+    await expect(
+      service.completeSignIn(
+        `?error=access_denied&error_description=No+thanks&state=${kept.state}`,
+      ),
+    ).rejects.toThrow('No thanks')
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('does not repeat a refusal that came back without the state', async () => {
+    // An `error_description` is text from elsewhere shown to the person, so it
+    // is only worth repeating once the answer is known to be the one this
+    // browser asked for. Anybody can open the callback page with a query
+    // string of their own.
+    await start()
+
+    await expect(
+      service.completeSignIn('?error=access_denied&error_description=Trust+me'),
+    ).rejects.toThrow(/did not start in this browser/)
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('spends the verifier once, whatever happened', async () => {
+    const kept = await start()
+
+    await service.completeSignIn(`?code=a-code&state=${kept.state}`)
+
+    expect(sessionStorage.getItem('ibercivis-account-sign-in')).toBeNull()
+  })
+
+  it('carries on when the profile is still behind the legal step', async () => {
+    const kept = await start()
+    api.get.mockImplementation(async (url) => {
+      if (url === '/api/profiles/me/') throw new Error('403')
+      return { data: { pk: 1, email: 'arrival@example.invalid' } }
+    })
+
+    const { user } = await service.completeSignIn(`?code=a-code&state=${kept.state}`)
+
+    expect(user.email).toBe('arrival@example.invalid')
+  })
+})
+
+describe('when the service has not been configured', () => {
+  beforeEach(async () => {
+    vi.resetModules()
+    vi.stubEnv('VITE_IBERCIVIS_ACCOUNT_ISSUER', '')
+    vi.stubEnv('VITE_IBERCIVIS_ACCOUNT_CLIENT_ID', '')
+    service = await import('./ibercivisAccountService')
+  })
+
+  it('says so rather than offering a way in that cannot work', () => {
+    expect(service.isConfigured()).toBe(false)
+  })
+
+  it('refuses to start a sign-in', async () => {
+    await expect(service.startSignIn()).rejects.toThrow(/not configured/)
+  })
+})

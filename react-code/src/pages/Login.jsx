@@ -14,6 +14,7 @@ import {
 } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import IbercivisSignInButton from '../components/IbercivisSignInButton';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -192,6 +193,7 @@ const Login = () => {
                 </Link>
               </Box>
               <GoogleSignInButton onSuccess={handleGoogleSuccess} />
+              <IbercivisSignInButton />
             </Box>
           </Paper>
         </Stack>
