@@ -29,7 +29,7 @@ services:
     volumes:
       # The code, so an edit reloads rather than rebuilds.
       - ./api:/app
-    environment:
+    environment: &api-environment
       SECRET_KEY: local-development-not-a-secret
       DEBUG: "True"
       ALLOWED_HOSTS: localhost,127.0.0.1,api
@@ -101,24 +101,7 @@ services:
       - ./api:/app
     extra_hosts:
       - "broker.localhost:host-gateway"
-    environment: &api-environment
-      SECRET_KEY: local-development-not-a-secret
-      DEBUG: "True"
-      ALLOWED_HOSTS: localhost,127.0.0.1,api
-      SITE_NAME: CitSciSort (local)
-      FRONTEND_URL: http://localhost:3020
-      API_PUBLIC_URL: http://localhost:8030
-      CORS_ALLOWED_ORIGINS: http://localhost:3020
-      DB_NAME: citscisort
-      DB_USER: citscisort
-      DB_PASSWORD: citscisort
-      DB_HOST: db
-      DB_PORT: "5432"
-      REDIS_URL: redis://redis:6379/5
-      EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
-      EMAIL_HOST: mailpit
-      EMAIL_PORT: "1025"
-      DEFAULT_FROM_EMAIL: noreply@citscisort.invalid
+    environment: *api-environment
     depends_on:
       db:
         condition: service_healthy
