@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
  * point of the shape.
  */
 
-const ISSUER = 'http://broker.localhost:8080/realms/citsci'
+const ISSUER = 'http://ibercivis-account.invalid/realms/citsci'
 const CLIENT_ID = 'citscisort'
 const AUTHORIZE = `${ISSUER}/protocol/openid-connect/auth`
 

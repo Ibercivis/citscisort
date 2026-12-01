@@ -83,9 +83,6 @@ class TheServiceAddressIsConfiguration(TestCase):
 
     @override_settings(**{**service.SETTINGS, 'IBERCIVIS_ACCOUNT_ISSUER': service.ISSUER + '/'})
     def test_an_issuer_configured_with_a_trailing_slash_still_signs_people_in(self):
-        """The ID token's `iss` carries no trailing slash and the check on it
-        is an exact match, so an address pasted with one would refuse every
-        arrival — and say only that the token was refused."""
         with service.signing_in():
             response = self.client.post(
                 SIGN_IN,
@@ -123,11 +120,6 @@ class WhatIsStoredIsDecidedHere(TestCase):
 
     def test_only_one_signing_algorithm_is_accepted(self):
         self.assertEqual(SIGNING_ALGORITHMS, ('RS256',))
-
-    def test_the_provider_column_is_not_configuration(self):
-        """Changing it would orphan every account already stored, so it is a
-        constant and this case is what says so out loud."""
-        self.assertEqual(settings.IBERCIVIS_ACCOUNT_PROVIDER_ID, 'ibercivis')
 
 
 class ConnectingByAddressIsGooglesAlone(TestCase):

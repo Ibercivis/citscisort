@@ -22,7 +22,7 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 from django.conf import settings as project_settings
 
-ISSUER = 'http://broker.localhost:8080/realms/citsci'
+ISSUER = 'http://ibercivis-account.invalid/realms/citsci'
 CLIENT_ID = 'citscisort'
 CLIENT_SECRET = 'citscisort-development-secret'
 REDIRECT_URI = 'http://localhost:3020/auth/ibercivis/callback'
@@ -101,6 +101,7 @@ def id_token(
     issuer=ISSUER,
     expires_in=300,
     key=None,
+    algorithm='RS256',
     extra=None,
 ):
     """An ID token as the service would sign one, or as it would not."""
@@ -120,7 +121,7 @@ def id_token(
     return jwt.encode(
         claims,
         key or SIGNING_KEY,
-        algorithm='RS256',
+        algorithm=algorithm,
         headers={'kid': KEY_ID},
     )
 

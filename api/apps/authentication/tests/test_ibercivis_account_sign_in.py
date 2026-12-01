@@ -13,7 +13,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.authtoken.models import Token
 
-from apps.authentication.ibercivis_account import KEPT_CLAIMS, SIGNING_ALGORITHMS
+from apps.authentication.ibercivis_account import KEPT_CLAIMS
 from apps.classifications.models import UserProfile
 
 from . import ibercivis_service as service
@@ -212,8 +212,13 @@ class RefusingAnIdTokenThisApiCannotTrust(TestCase):
             'id_token': service.id_token(email_verified=False),
         })
 
-    def test_only_rs256_is_accepted(self):
-        self.assertEqual(SIGNING_ALGORITHMS, ('RS256',))
+    def test_a_token_signed_with_another_algorithm_is_refused(self):
+        """The signing key is published, so a token signed HS256 with that
+        public key as the shared secret is the attack `algorithms` closes."""
+        self.assert_refused({
+            'access_token': 'an-access-token',
+            'id_token': service.id_token(key='a-shared-secret', algorithm='HS256'),
+        })
 
 
 @override_settings(**service.SETTINGS)
