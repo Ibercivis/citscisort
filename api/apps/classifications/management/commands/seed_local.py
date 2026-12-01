@@ -56,7 +56,7 @@ ACCOUNTS = [
         'public': True,
         'accepted_legal': True,
         'classifications': 12,
-        'for': 'the ordinary case: a gold classifier with work behind them',
+        'purpose': 'the ordinary case: a gold classifier with work behind them',
     },
     {
         'email': f'bruno@{DOMAIN}',
@@ -67,7 +67,7 @@ ACCOUNTS = [
         'public': False,
         'accepted_legal': True,
         'classifications': 4,
-        'for': 'a private profile: appears as Anonymous on every public screen',
+        'purpose': 'a private profile: appears as Anonymous on every public screen',
     },
     {
         'email': f'carmen@{DOMAIN}',
@@ -78,7 +78,7 @@ ACCOUNTS = [
         'public': False,
         'accepted_legal': True,
         'classifications': 0,
-        'for': 'an account that has never classified anything: the empty screens',
+        'purpose': 'an account that has never classified anything: the empty screens',
     },
     {
         'email': f'dora@{DOMAIN}',
@@ -89,7 +89,7 @@ ACCOUNTS = [
         'public': False,
         'accepted_legal': False,
         'classifications': 0,
-        'for': 'has not accepted the current Terms: 403 everywhere but the legal step',
+        'purpose': 'has not accepted the current Terms: 403 everywhere but the legal step',
     },
     {
         'email': f'elena@{DOMAIN}',
@@ -101,7 +101,7 @@ ACCOUNTS = [
         'accepted_legal': True,
         'staff': True,
         'classifications': 6,
-        'for': 'staff: the admin site and the staff activity screens',
+        'purpose': 'staff: the admin site and the staff activity screens',
     },
 ]
 
@@ -391,7 +391,7 @@ class Command(BaseCommand):
         self.stdout.write(f'Every account signs in with the password: {PASSWORD}\n')
         for spec, user in accounts:
             token = Token.objects.get(user=user).key
-            self.stdout.write(f'  {user.email:<28} {spec["for"]}')
+            self.stdout.write(f'  {user.email:<28} {spec["purpose"]}')
             self.stdout.write(f'  {"":<28} token {token}')
         self.stdout.write(
             '\nThe abstracts are real (OpenAlex, CC0). Every account, profile, '

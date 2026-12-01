@@ -22,7 +22,7 @@ const ISSUER = (import.meta.env.VITE_IBERCIVIS_ACCOUNT_ISSUER || '').replace(/\/
 const CLIENT_ID = import.meta.env.VITE_IBERCIVIS_ACCOUNT_CLIENT_ID || '';
 
 /** Where the verifier, state and nonce wait for the browser to come back. */
-const ROUND_TRIP = 'ibercivis-account-sign-in';
+const STORAGE_KEY = 'ibercivis-account-sign-in';
 
 /** The page the service sends the code back to. */
 export const callbackPath = '/auth/ibercivis/callback';
@@ -88,7 +88,7 @@ export async function startSignIn() {
   const state = randomValue();
   const nonce = randomValue();
 
-  sessionStorage.setItem(ROUND_TRIP, JSON.stringify({ verifier, state, nonce }));
+  sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ verifier, state, nonce }));
 
   const query = new URLSearchParams({
     client_id: CLIENT_ID,
@@ -112,10 +112,10 @@ export async function startSignIn() {
  */
 export async function completeSignIn(search) {
   const returned = new URLSearchParams(search);
-  const kept = JSON.parse(sessionStorage.getItem(ROUND_TRIP) || 'null');
+  const kept = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
   // Read once, whatever happens next: a verifier left behind is a verifier
   // that can be replayed.
-  sessionStorage.removeItem(ROUND_TRIP);
+  sessionStorage.removeItem(STORAGE_KEY);
 
   if (returned.get('error')) {
     throw new Error(returned.get('error_description') || 'The sign-in was not completed');

@@ -62,11 +62,6 @@ export const AuthProvider = ({ children }) => {
     return data;
   };
 
-  const register = async (email, password1, password2, first_name = '', last_name = '', prefs = {}) => {
-    const data = await authService.register(email, password1, password2, first_name, last_name, prefs);
-    return data;
-  };
-
   const loginWithGoogle = async (tokenResponse) => {
     const data = await googleAuthService.loginWithGoogle(tokenResponse);
     if (data.user) {
@@ -101,7 +96,6 @@ export const AuthProvider = ({ children }) => {
   const value = {
     user,
     login,
-    register,
     loginWithGoogle,
     completeIbercivisSignIn,
     logout,
