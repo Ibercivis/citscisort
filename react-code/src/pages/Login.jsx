@@ -189,7 +189,7 @@ const Login = () => {
                   Forgot password?
                 </Link>
                 <Link component={RouterLink} to="/register" variant="body2">
-                  New to CitSciSort? Create an account
+                  Don't have an account? Sign up
                 </Link>
               </Box>
               <GoogleSignInButton onSuccess={handleGoogleSuccess} />

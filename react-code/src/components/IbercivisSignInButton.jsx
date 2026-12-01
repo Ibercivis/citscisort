@@ -6,13 +6,16 @@ import { isConfigured, startSignIn } from '../services/ibercivisAccountService';
  * The button that sends somebody to the Ibercivis sign-in service, and the
  * sentence that has to be read before they press it.
  *
- * The sentence is the point. An Ibercivis account that arrives at an address
- * this project already has an account for is refused, and one that arrives at a
- * new address gets a **separate** account with none of the classifications the
- * person may already have made here. Saying so afterwards is no use, so it is
- * said here, in the order it happens.
+ * The sentence is there because the two things it says are consequences: an
+ * arrival at an address this project already has an account for is refused,
+ * and an arrival at a new address gets a separate account carrying none of the
+ * classifications the person may have made here. Saying either afterwards is
+ * no use.
+ *
+ * **The wording is not settled** and no test asserts it. A UX review owns it,
+ * and the label follows `Sign in with Google` until then.
  */
-const IbercivisSignInButton = ({ label = 'Sign in with an Ibercivis account' }) => {
+const IbercivisSignInButton = ({ label = 'Sign in with Ibercivis' }) => {
   const [leaving, setLeaving] = useState(false);
   const [problem, setProblem] = useState('');
 
@@ -36,12 +39,10 @@ const IbercivisSignInButton = ({ label = 'Sign in with an Ibercivis account' }) 
       </Divider>
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Button fullWidth variant="outlined" onClick={go} disabled={leaving}>
-          {leaving ? 'Taking you to Ibercivis...' : label}
+          {leaving ? 'Signing in...' : label}
         </Button>
         <Typography variant="caption" color="text.secondary">
-          An Ibercivis account is one account across the Ibercivis projects. Here it
-          creates a <strong>separate</strong> account: it does not join an account you
-          already have on CitSciSort, and it starts with none of your earlier
+          This creates a separate CitSciSort account, with none of your earlier
           classifications. If this email address already has an account here, sign in
           with your email and password instead.
         </Typography>

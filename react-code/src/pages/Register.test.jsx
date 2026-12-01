@@ -6,6 +6,12 @@ import { MemoryRouter } from 'react-router-dom'
  * CitSciSort's own sign-up form is gone from the web, and newcomers are sent
  * to Ibercivis. This is the half of the change nothing on the server can see,
  * so it is asserted here.
+ *
+ * **What the page says is not asserted, only what it offers.** The wording is
+ * unsettled and a UX review owns it; what has to hold whatever it says is that
+ * there is no form, that the way out is a button when the sign-in is
+ * configured, and that somebody who already has an account can always reach
+ * the sign-in page.
  */
 
 vi.mock('../context/AuthContext', () => ({
@@ -53,21 +59,15 @@ describe('the page that used to take registrations', () => {
     await page()
 
     expect(
-      screen.getByRole('button', { name: /continue with an ibercivis account/i }),
+      screen.getByRole('button', { name: /sign in with ibercivis/i }),
     ).toBeInTheDocument()
   })
 
-  it('says why, in a sentence a newcomer can act on', async () => {
+  it('still sends whoever already has an account to the sign-in page', async () => {
     await page()
 
-    expect(screen.getByText(/no longer has a\s+sign-up form of its own/i)).toBeInTheDocument()
-  })
-
-  it('tells whoever already has an account that nothing changes for them', async () => {
-    await page()
-
-    expect(screen.getByText(/Nothing changes for you/i)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /^sign in$/i })).toHaveAttribute('href', '/login')
+    expect(screen.getByRole('link', { name: /already have an account/i }))
+      .toHaveAttribute('href', '/login')
   })
 
   it('still links the Terms of Use and the Privacy Policy', async () => {
@@ -83,24 +83,18 @@ describe('the same page where the Ibercivis sign-in is not configured', () => {
     mockIbercivis.configured = false
   })
 
-  it('promises no trip it cannot start', async () => {
+  it('offers no trip it cannot start', async () => {
     await page()
 
-    expect(screen.queryByRole('button', { name: /continue with an ibercivis account/i }))
+    expect(screen.queryByRole('button', { name: /sign in with ibercivis/i }))
       .not.toBeInTheDocument()
-    expect(screen.queryByText(/You will be taken to Ibercivis/i)).not.toBeInTheDocument()
-  })
-
-  it('says instead that no account can be made here', async () => {
-    await page()
-
-    expect(screen.getByText(/New accounts cannot be created on this site/i)).toBeInTheDocument()
   })
 
   it('still sends whoever already has an account to the sign-in page', async () => {
     await page()
 
-    expect(screen.getByRole('link', { name: /^sign in$/i })).toHaveAttribute('href', '/login')
+    expect(screen.getByRole('link', { name: /already have an account/i }))
+      .toHaveAttribute('href', '/login')
   })
 
   it('still offers no form, so nothing replaces the one that went', async () => {

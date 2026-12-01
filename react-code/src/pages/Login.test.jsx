@@ -50,14 +50,14 @@ describe('the sign-in page', () => {
     await page()
 
     expect(
-      screen.getByRole('button', { name: /sign in with an ibercivis account/i }),
+      screen.getByRole('button', { name: /sign in with ibercivis/i }),
     ).toBeInTheDocument()
   })
 
   it('points a newcomer at the page that explains where accounts come from', async () => {
     await page()
 
-    expect(screen.getByRole('link', { name: /new to citscisort/i }))
+    expect(screen.getByRole('link', { name: /have an account\? sign up/i }))
       .toHaveAttribute('href', '/register')
   })
 })

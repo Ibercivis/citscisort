@@ -125,41 +125,27 @@ const Register = () => {
             }}
           >
             <Typography component="h1" variant="h5" align="center" gutterBottom>
-              {ibercivisAvailable ? 'Create an account' : 'Accounts on CitSciSort'}
+              Sign Up
             </Typography>
 
             {ibercivisAvailable ? (
               <>
                 <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
-                  New accounts on CitSciSort are created with an <strong>Ibercivis
-                  account</strong>: one account across the Ibercivis projects, so there is one
-                  password to remember instead of one per project. CitSciSort no longer has a
-                  sign-up form of its own.
+                  New accounts are made with an Ibercivis account, which signs you in to
+                  every Ibercivis project. You will be taken there and brought back here.
                 </Typography>
 
-                <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
-                  You will be taken to Ibercivis to create the account or to sign in, and then
-                  brought back here. CitSciSort then asks you to accept its Terms of Use and
-                  Privacy Policy before you start, as it does for every new account.
-                </Typography>
-
-                <IbercivisSignInButton label="Continue with an Ibercivis account" />
+                <IbercivisSignInButton />
               </>
             ) : (
               <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
-                New accounts cannot be created on this site at the moment. CitSciSort no
-                longer has a sign-up form of its own, and the Ibercivis account that
-                replaces it is not switched on here yet.
+                New accounts cannot be created here at the moment.
               </Typography>
             )}
 
             <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
-              <Typography variant="body2" color="text.secondary">
-                Already have a CitSciSort account? Nothing changes for you — sign in with
-                your email and password as before.
-              </Typography>
               <Link component={RouterLink} to="/login" variant="body2">
-                Sign in
+                Already have an account? Sign in
               </Link>
               <Typography variant="caption" color="text.secondary">
                 Read the{' '}
