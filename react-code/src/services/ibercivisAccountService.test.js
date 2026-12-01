@@ -24,6 +24,7 @@ vi.mock('./api', () => ({
 let api
 let service
 let assigned
+let requested
 
 beforeEach(async () => {
   vi.resetModules()
@@ -31,19 +32,25 @@ beforeEach(async () => {
   vi.stubEnv('VITE_IBERCIVIS_ACCOUNT_CLIENT_ID', CLIENT_ID)
 
   assigned = []
+  requested = []
   Object.defineProperty(window, 'location', {
     configurable: true,
     value: { origin: 'http://localhost:3020', assign: (url) => assigned.push(url) },
   })
 
-  globalThis.fetch = vi.fn(async () => ({
-    ok: true,
-    json: async () => ({
-      issuer: ISSUER,
-      authorization_endpoint: AUTHORIZE,
-      token_endpoint: `${ISSUER}/protocol/openid-connect/token`,
-    }),
-  }))
+  // `oauth4webapi` reads the discovery document off a real `Response`: it
+  // checks the status and the content type before the JSON.
+  globalThis.fetch = vi.fn(async (url) => {
+    requested.push(String(url))
+    return new Response(
+      JSON.stringify({
+        issuer: ISSUER,
+        authorization_endpoint: AUTHORIZE,
+        token_endpoint: `${ISSUER}/protocol/openid-connect/token`,
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    )
+  })
 
   api = (await import('./api')).default
   api.post.mockResolvedValue({ data: { key: 'the-api-token' } })
@@ -89,7 +96,7 @@ describe('leaving for the Ibercivis sign-in service', () => {
   it('reads the service’s own endpoints instead of assembling them', async () => {
     await service.startSignIn()
 
-    expect(globalThis.fetch).toHaveBeenCalledWith(`${ISSUER}/.well-known/openid-configuration`)
+    expect(requested).toContain(`${ISSUER}/.well-known/openid-configuration`)
     expect(assigned[0].startsWith(AUTHORIZE)).toBe(true)
   })
 
@@ -167,11 +174,26 @@ describe('coming back with a code', () => {
   })
 
   it('reports what the service refused, rather than posting anything', async () => {
+    const kept = await start()
+
+    await expect(
+      service.completeSignIn(
+        `?error=access_denied&error_description=No+thanks&state=${kept.state}`,
+      ),
+    ).rejects.toThrow('No thanks')
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('does not repeat a refusal that came back without the state', async () => {
+    // An `error_description` is text from elsewhere shown to the person, so it
+    // is only worth repeating once the answer is known to be the one this
+    // browser asked for. Anybody can open the callback page with a query
+    // string of their own.
     await start()
 
     await expect(
-      service.completeSignIn('?error=access_denied&error_description=No+thanks'),
-    ).rejects.toThrow('No thanks')
+      service.completeSignIn('?error=access_denied&error_description=Trust+me'),
+    ).rejects.toThrow(/did not start in this browser/)
     expect(api.post).not.toHaveBeenCalled()
   })
 

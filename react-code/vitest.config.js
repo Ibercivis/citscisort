@@ -11,7 +11,7 @@ export default defineConfig({
     __APP_BUILD_DATE__: JSON.stringify('2026-01-01'),
   },
   test: {
-    environment: 'jsdom',
+    environment: 'happy-dom',
     globals: true,
     setupFiles: ['./src/test/setup.js'],
     include: ['src/**/*.test.{js,jsx}'],

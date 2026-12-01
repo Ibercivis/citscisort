@@ -1,3 +1,4 @@
+import * as oauth from 'oauth4webapi';
 import api from './api';
 
 /**
@@ -9,20 +10,35 @@ import api from './api';
  *    PKCE challenge, a `state` and a `nonce`. The verifier, the state and the
  *    nonce stay in `sessionStorage` for the length of the round trip.
  * 2. The service sends the browser back to `/auth/ibercivis/callback` with an
- *    authorization code. `completeSignIn()` checks the `state`, posts the code
+ *    authorization code. `completeSignIn()` checks the answer, posts the code
  *    with the verifier and the nonce to this project's API, and the API — not
  *    this app — redeems the code with the client secret.
  *
  * So the client id here is public on purpose: on its own it buys nothing. A
  * code obtained with it cannot be exchanged for anything without the secret,
  * which lives in the API's environment.
+ *
+ * **The protocol work is `oauth4webapi`'s**, as it is in the other Ibercivis
+ * web apps: the random values, the S256 challenge, the discovery document, and
+ * the check on what comes back — which also refuses an answer carrying a token
+ * instead of a code, and reads the `iss` the service identifies itself with
+ * (RFC 9207). What is left here is which values go where.
  */
 
 const ISSUER = (import.meta.env.VITE_IBERCIVIS_ACCOUNT_ISSUER || '').replace(/\/$/, '');
 const CLIENT_ID = import.meta.env.VITE_IBERCIVIS_ACCOUNT_CLIENT_ID || '';
 
+/** Only what is needed to know who signed in; `config/settings.py` in the API
+ *  says what that leaves out and why. */
+const SCOPE = 'openid email';
+
 /** Where the verifier, state and nonce wait for the browser to come back. */
 const STORAGE_KEY = 'ibercivis-account-sign-in';
+
+/** Said for a state that does not match, for an answer shaped like no answer
+ *  this app asked for, and for a callback nothing in this browser started. The
+ *  three are one thing to whoever reads it. */
+const NOT_THIS_BROWSER = 'This sign-in did not start in this browser';
 
 /** The page the service sends the code back to. */
 export const callbackPath = '/auth/ibercivis/callback';
@@ -47,35 +63,27 @@ export const redirectUri = () =>
  *  rather than shown and broken. */
 export const isConfigured = () => Boolean(ISSUER && CLIENT_ID);
 
-const randomValue = (bytes = 32) =>
-  base64url(window.crypto.getRandomValues(new Uint8Array(bytes)));
-
-function base64url(bytes) {
-  let binary = '';
-  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
-  return window.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-async function challengeFor(verifier) {
-  const digest = await window.crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(verifier),
-  );
-  return base64url(digest);
-}
-
 /**
  * The service's own description of itself, read rather than assembled. The
  * issuer is the one configured string; every endpoint comes out of the
  * document it publishes, so this app holds no knowledge of the service's URL
  * shape.
  */
-async function serviceEndpoints() {
-  const response = await fetch(`${ISSUER}/.well-known/openid-configuration`);
-  if (!response.ok) {
-    throw new Error('The Ibercivis sign-in service could not be reached');
+async function signInService() {
+  const issuer = new URL(ISSUER);
+  try {
+    const response = await oauth.discoveryRequest(issuer, {
+      // A local stack reaches the service over plain HTTP, at
+      // `broker.localhost`. A production build refuses to, which is why this
+      // is the dev flag and not a setting: an issuer served over HTTP in
+      // production is a misconfiguration that should fail here, before a code
+      // is sent over it.
+      [oauth.allowInsecureRequests]: import.meta.env.DEV,
+    });
+    return await oauth.processDiscoveryResponse(issuer, response);
+  } catch (error) {
+    throw new Error('The Ibercivis sign-in service could not be reached', { cause: error });
   }
-  return response.json();
 }
 
 /** Step one: leave for the service. Returns nothing — the page navigates. */
@@ -83,27 +91,30 @@ export async function startSignIn() {
   if (!isConfigured()) {
     throw new Error('Signing in with an Ibercivis account is not configured');
   }
-  const endpoints = await serviceEndpoints();
-  const verifier = randomValue(64);
-  const state = randomValue();
-  const nonce = randomValue();
+  const service = await signInService();
+  if (!service.authorization_endpoint) {
+    throw new Error('The Ibercivis sign-in service names no authorization endpoint');
+  }
+
+  const verifier = oauth.generateRandomCodeVerifier();
+  const state = oauth.generateRandomState();
+  const nonce = oauth.generateRandomNonce();
 
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ verifier, state, nonce }));
 
-  const query = new URLSearchParams({
+  const authorize = new URL(service.authorization_endpoint);
+  authorize.search = new URLSearchParams({
     client_id: CLIENT_ID,
     response_type: 'code',
     redirect_uri: redirectUri(),
-    // Only what is needed to know who signed in; `config/settings.py` in the
-    // API says what that leaves out and why.
-    scope: 'openid email',
+    scope: SCOPE,
     state,
     nonce,
-    code_challenge: await challengeFor(verifier),
+    code_challenge: await oauth.calculatePKCECodeChallenge(verifier),
     code_challenge_method: 'S256',
-  });
+  }).toString();
 
-  window.location.assign(`${endpoints.authorization_endpoint}?${query}`);
+  window.location.assign(authorize.href);
 }
 
 /**
@@ -111,21 +122,39 @@ export async function startSignIn() {
  * with. `search` is the callback page's query string.
  */
 export async function completeSignIn(search) {
-  const returned = new URLSearchParams(search);
   const kept = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
   // Read once, whatever happens next: a verifier left behind is a verifier
   // that can be replayed.
   sessionStorage.removeItem(STORAGE_KEY);
 
-  if (returned.get('error')) {
-    throw new Error(returned.get('error_description') || 'The sign-in was not completed');
+  if (!kept) {
+    throw new Error(NOT_THIS_BROWSER);
   }
-  const code = returned.get('code');
-  if (!code || !kept) {
-    throw new Error('This sign-in did not start in this browser');
+
+  const service = await signInService();
+  let answer;
+  try {
+    answer = oauth.validateAuthResponse(
+      service,
+      { client_id: CLIENT_ID },
+      new URLSearchParams(search),
+      kept.state,
+    );
+  } catch (error) {
+    // The one refusal worth repeating to the person: they declined, or the
+    // service turned the request down and said why.
+    if (error instanceof oauth.AuthorizationResponseError) {
+      throw new Error(error.error_description || 'The sign-in was not completed');
+    }
+    throw new Error(NOT_THIS_BROWSER, { cause: error });
   }
-  if (returned.get('state') !== kept.state) {
-    throw new Error('This sign-in did not start in this browser');
+
+  const code = answer.get('code');
+  // `validateAuthResponse` checks the answer is the one this browser asked
+  // for; it does not promise a code is in it. Without one there is nothing to
+  // redeem, and failing here beats posting `undefined` to the API.
+  if (!code) {
+    throw new Error('The Ibercivis sign-in service sent no authorization code');
   }
 
   const { data } = await api.post('/api/auth/ibercivis/', {
