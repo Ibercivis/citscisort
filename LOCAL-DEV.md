@@ -98,17 +98,13 @@ the one callback page it will accept all come from there. It is a separate
 project with its own documentation; nothing in this repository needs to know
 anything else about it.
 
-**The whole sign-in is clicked through from that repository, not from here.**
-It starts this project's containers alongside the service's — `pnpm apps:up`
-there — and serves this project at an address of its own, which is the one
-callback page the registration accepts. A sign-in attempted from the stack
-below stops at `invalid_redirect_uri`, because `localhost:3020` is not an
-address that registration names.
+**Only the service runs in that repository; this project runs here.** The
+callback page its registration accepts is the address this stack serves, so the
+sign-in is clicked through from here with the service up there. The half of it
+that is this project's code — the token verification and its refusals — needs
+no service at all: the test suite covers it with nothing running.
 
-What the stack below is for is this project: its screens, its data, its API,
-and the half of the sign-in that is this project's code — the token
-verification and its refusals, which its own test suite covers without any
-service running. To point it at the service anyway, in a `.env` beside
+To point this stack at the service, in a `.env` beside
 `docker-compose.local.yml`:
 
 ```sh
