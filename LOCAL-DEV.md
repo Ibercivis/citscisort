@@ -136,9 +136,8 @@ browser's does not match its registration, and the API fails with
 `invalid_grant` **after** a sign-in that looked fine when the browser's and the
 API's differ from each other.
 
-**A trailing slash on the issuer is taken off** wherever it is set. The ID
-token's `iss` carries none and the check on it is an exact match, so one left in
-would refuse every arrival and say only that the token was refused.
+**A trailing slash on the issuer is taken off** wherever it is set, so one left
+in does no harm.
 
 **Two stacks, two networks**, and this is the part that is not obvious. The
 browser resolves `broker.localhost` to the loopback on its own, with no
@@ -162,12 +161,9 @@ issuer is not the configured address, when it has expired, and when its nonce is
 not the one this browser chose for this sign-in (or is missing).
 
 The fifth is **an address the service has not confirmed**: `email_verified` must
-be exactly true. The address is this project's account key, so one nobody has
-confirmed must not become one. The service verifies an address before it lets
-anybody finish signing in, so this refuses a state that should not arise — but
-it does mean that if the service ever hands out an unconfirmed address, those
-people cannot sign in here at all, rather than signing in and being asked to
-confirm.
+be exactly true. It refuses a state that should not arise — but if the service
+ever hands out an unconfirmed address, those people cannot sign in here at all
+rather than being asked to confirm.
 
 ### What an account created this way is
 
@@ -179,6 +175,12 @@ refused — the sentence beside the button says so before anybody presses it.
 
 A first arrival meets the Terms and Privacy step like any other new account,
 and gets through it at `/api/auth/legal-status/` and `/api/auth/accept-legal/`.
+
+**The username comes out as `_<8 hex>`.** This project generates usernames from
+`txts[0]` of allauth's candidate list, which is the first name, and the service
+sends no name — so the generated base is empty. It is unique, it is shown
+nowhere, and it is the adapter this project already had doing what it already
+did.
 
 ## The tests
 
@@ -204,28 +206,6 @@ project actually imports, at the versions `requirements.txt` already pins.
 container, and nothing here imports it. `check-core-requirements.sh` compares
 the two lists and both CI and the image build run it first, so the short list
 cannot drift from the long one.
-
-### What a sign-in through it looks like, once
-
-Driven in a browser on 28 November 2026, against that service started from the
-other repository: the app leaves with PKCE S256, a `state` and a `nonce`; the
-service asks for a password and then for consent, naming CitSciSort; the
-browser comes back to `/auth/ibercivis/callback`; the API redeems the code and
-answers with a token; the Terms and Privacy modal appears, and after accepting
-it the person classifies an abstract.
-
-What the database held afterwards: `SocialAccount(provider='ibercivis', uid=<the
-identifier the service sends>)`, an `extra_data` of exactly `sub`, `email` and
-`email_verified`, no usable password, no group and no permission, and no stored
-token. A second arrival at an address this project already had an account for
-was refused with the message above, connected nothing, and left that account
-signing in with its own password as before.
-
-**The username comes out as `_<8 hex>`.** This project generates usernames from
-`txts[0]` of allauth's candidate list, which is the first name, and the service
-sends no name — so the generated base is empty. It is unique, it is shown
-nowhere, and it is the adapter this project already had doing what it already
-did.
 
 ## What is blank, and not worth a minute
 

@@ -75,9 +75,10 @@ def configured_issuer():
 
     This value is **compared**, not just fetched: the ID token's `iss` carries
     no trailing slash and the check on it is an exact match, so an address
-    pasted with one would refuse every arrival for a reason nothing names.
-    `settings.py` strips it on the way in; this strips it on the way out, so a
-    deployment that sets the setting some other way is covered too.
+    pasted with one would refuse every arrival for a reason nothing names, and
+    the discovery URL would come out double-slashed. `settings.py` strips it on
+    the way in; this strips it on the way out, so a deployment that sets the
+    setting some other way is covered too.
     """
     return settings.IBERCIVIS_ACCOUNT_ISSUER.rstrip('/')
 
