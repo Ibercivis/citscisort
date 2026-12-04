@@ -27,21 +27,29 @@ What this module exists for, in one line each:
   verifier. The code was obtained in a browser, so the service requires one.
 - `IbercivisAccountLoginSerializer` — only a code is accepted, never a token
   handed in from outside.
+- `IbercivisAccountLogoutView` — signing out here signs out of the service too.
+  Without that, the next person to press the button on a shared computer is
+  signed straight back in as the last one, with no password asked.
 """
 import logging
+from urllib.parse import urlencode
 
 import jwt
+import requests
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client, OAuth2Error
 from allauth.socialaccount.providers.openid_connect.views import OpenIDConnectAdapter
 from dj_rest_auth.registration.serializers import SocialLoginSerializer
 from dj_rest_auth.registration.views import SocialLoginView
+from dj_rest_auth.views import LogoutView
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.http import Http404
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
+
+from .models import IbercivisIdToken
 
 logger = logging.getLogger(__name__)
 
@@ -185,6 +193,9 @@ class IbercivisAccountAdapter(OpenIDConnectAdapter):
             audience=app.client_id,
             nonce=getattr(request, 'ibercivis_nonce', None),
         )
+        # Kept whole for signing out, once the view below has an API token to
+        # keep it against. The account itself gets only `KEPT_CLAIMS`.
+        request.ibercivis_id_token = id_token
         kept = {claim: claims[claim] for claim in KEPT_CLAIMS if claim in claims}
         return self.get_provider().sociallogin_from_response(request, kept)
 
@@ -286,6 +297,15 @@ class IbercivisAccountLoginView(SocialLoginView):
             raise Http404('Signing in with an Ibercivis account is not configured')
         return super().post(request, *args, **kwargs)
 
+    def login(self):
+        super().login()
+        # One per API token, and the token is one per person: a second sign-in
+        # replaces the first one's, wherever it was made.
+        IbercivisIdToken.objects.update_or_create(
+            token=self.token,
+            defaults={'id_token': self.request.ibercivis_id_token},
+        )
+
     @property
     def callback_url(self):
         # The one page the service may send a code back to. It is read here
@@ -293,3 +313,66 @@ class IbercivisAccountLoginView(SocialLoginView):
         # own environment — and it has to be the same string the browser put in
         # the authorization request, because the service compares them.
         return settings.IBERCIVIS_ACCOUNT_REDIRECT_URI
+
+
+#: How long a sign-out waits for the service's discovery document, in seconds.
+#: The sign-in's own fetch, inside allauth, has no limit; a sign-out has already
+#: deleted the API token and should not hang on a service that does not answer.
+SIGN_OUT_DISCOVERY_TIMEOUT = 5
+
+
+def service_sign_out_url(id_token):
+    """Where the browser goes to end its session at the service, or `None`.
+
+    `id_token_hint` is what spares the person the service's "Do you want to log
+    out?" page; without it the service is required to ask. The way back is this
+    project's home page, which is the one address the service's registration
+    for this project accepts after a sign-out, compared exactly, so without a
+    trailing slash.
+
+    `None` when the service is not configured or cannot be reached. The API
+    token is already gone by then, so this project is signed out either way.
+    """
+    if not settings.IBERCIVIS_ACCOUNT_ISSUER:
+        return None
+    try:
+        discovery = requests.get(
+            f'{configured_issuer()}/.well-known/openid-configuration',
+            timeout=SIGN_OUT_DISCOVERY_TIMEOUT,
+        )
+        discovery.raise_for_status()
+        endpoint = discovery.json()['end_session_endpoint']
+    except (requests.RequestException, ValueError, KeyError) as error:
+        logger.warning('Could not find the Ibercivis sign-out address: %r', error)
+        return None
+    return endpoint + '?' + urlencode({
+        'id_token_hint': id_token,
+        'post_logout_redirect_uri': settings.FRONTEND_URL.rstrip('/'),
+    })
+
+
+class IbercivisAccountLogoutView(LogoutView):
+    """
+    POST /api/auth/logout/
+
+    dj-rest-auth's sign-out, which deletes this API's token, with one addition:
+    an account that signed in with Ibercivis is also told where to end its
+    session at the service.
+
+    Response: `{"detail": "...", "redirect_url": "..."}`. `redirect_url` is
+    there only for an account that signed in with Ibercivis, and the React app
+    sends the browser to it. Every other account is answered as before.
+    """
+
+    def logout(self, request):
+        # Read first: deleting the API token deletes the ID token with it.
+        kept = IbercivisIdToken.objects.filter(token__user_id=request.user.pk).first()
+        id_token = kept.id_token if kept else None
+
+        response = super().logout(request)
+
+        if id_token:
+            url = service_sign_out_url(id_token)
+            if url:
+                response.data['redirect_url'] = url
+        return response

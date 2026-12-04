@@ -182,6 +182,22 @@ sends no name — so the generated base is empty. It is unique, it is shown
 nowhere, and it is the adapter this project already had doing what it already
 did.
 
+### Signing out
+
+Signing out of an account that signed in this way ends the session at the
+service too, so the next press of the button asks for a password again. The
+browser goes through the service's own sign-out and comes back to
+`FRONTEND_URL`.
+
+The service accepts that address only when it is exactly the base URL its
+registration for this project declares. A trailing slash on `FRONTEND_URL` is
+taken off. Any other disagreement leaves the person on the service's
+`Invalid redirect uri` page instead of the home page.
+
+The ID token from the sign-in is kept for this, in
+`authentication.IbercivisIdToken`, one row per API token, and is deleted with
+the token.
+
 ## The tests
 
 ```sh

@@ -80,11 +80,21 @@ const authService = {
     return response.data;
   },
 
-  // Logout - token-based auth, clearing localStorage is sufficient
+  // Logout. The token is cleared only after the API answers, because the
+  // request reads it from localStorage on its way out. A failed request still
+  // signs this browser out. When the answer carries `redirect_url` the page
+  // leaves for it, and the promise stays pending: a caller that awaits this
+  // and then navigates to /login would otherwise replace that navigation.
   logout: async () => {
-    api.post('/api/auth/logout/').catch(() => {});
+    const answer = await api.post('/api/auth/logout/').catch(() => null);
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+
+    const redirectUrl = answer?.data?.redirect_url;
+    if (redirectUrl) {
+      window.location.assign(redirectUrl);
+      return new Promise(() => {});
+    }
   },
 
   // Get current user
