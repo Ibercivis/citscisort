@@ -7,6 +7,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
+from apps.authentication.ibercivis_account import IbercivisAccountLogoutView
 from apps.classifications.well_known import stats_json
 
 urlpatterns = [
@@ -24,6 +25,8 @@ urlpatterns = [
     path('api/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
     
     # API Authentication endpoints
+    # Ahead of dj-rest-auth's own sign-out, which it extends; see the view.
+    path('api/auth/logout/', IbercivisAccountLogoutView.as_view()),
     path('api/auth/', include('dj_rest_auth.urls')),
     path('api/auth/', include('apps.authentication.urls')),  # Custom auth endpoints
     path('api/auth/registration/', include('dj_rest_auth.registration.urls')),

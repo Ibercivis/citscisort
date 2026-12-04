@@ -3,9 +3,10 @@ A stand-in for the Ibercivis sign-in service, for the tests.
 
 It holds an RSA key, signs ID tokens with it, and answers the three requests a
 sign-in makes: the discovery document, the token endpoint and the published
-keys. Nothing here reaches the network — the three `requests`/`urlopen` calls
-the libraries make are patched — and nothing here is imported by the
-application.
+keys. A sign-out reads the discovery document alone, for the address of the
+service's own sign-out. Nothing here reaches the network — the three
+`requests`/`urlopen` calls the libraries make are patched — and nothing here is
+imported by the application.
 
 The point of signing real tokens rather than stubbing the verification is that
 the refusals then come from the verification itself. A test that patched
@@ -30,6 +31,7 @@ REDIRECT_URI = 'http://localhost:3020/auth/ibercivis/callback'
 TOKEN_ENDPOINT = f'{ISSUER}/protocol/openid-connect/token'
 JWKS_URI = f'{ISSUER}/protocol/openid-connect/certs'
 USERINFO_ENDPOINT = f'{ISSUER}/protocol/openid-connect/userinfo'
+END_SESSION_ENDPOINT = f'{ISSUER}/protocol/openid-connect/logout'
 DISCOVERY_URL = f'{ISSUER}/.well-known/openid-configuration'
 
 #: Google's client id during a test run. The real one is not in the environment
@@ -176,6 +178,7 @@ def answering(*, token_response):
                 'token_endpoint': TOKEN_ENDPOINT,
                 'userinfo_endpoint': USERINFO_ENDPOINT,
                 'jwks_uri': JWKS_URI,
+                'end_session_endpoint': END_SESSION_ENDPOINT,
                 'token_endpoint_auth_methods_supported': [
                     'client_secret_basic',
                     'client_secret_post',
