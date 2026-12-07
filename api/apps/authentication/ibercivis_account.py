@@ -47,6 +47,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.http import Http404
 from rest_framework import serializers
+from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 from rest_framework.permissions import AllowAny
 
 from .models import IbercivisIdToken
@@ -363,6 +364,9 @@ class IbercivisAccountLogoutView(LogoutView):
     there only for an account that signed in with Ibercivis, and the React app
     sends the browser to it. Every other account is answered as before.
     """
+    # A token past its lifetime is accepted here and nowhere else: signing out
+    # is what ends it, and a refusal would skip the service's sign-out.
+    authentication_classes = [TokenAuthentication, SessionAuthentication]
 
     def logout(self, request):
         # Read first: deleting the API token deletes the ID token with it.

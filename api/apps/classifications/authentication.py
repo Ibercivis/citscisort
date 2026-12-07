@@ -9,7 +9,8 @@ import logging
 
 from django.core.cache import cache
 from django.utils import timezone
-from rest_framework.authentication import TokenAuthentication
+
+from apps.authentication.tokens import ExpiringTokenAuthentication
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ def record_daily_activity(user):
     cache.set(key, 1, 60 * 60 * 26)
 
 
-class ActivityTokenAuthentication(TokenAuthentication):
+class ActivityTokenAuthentication(ExpiringTokenAuthentication):
     def authenticate(self, request):
         result = super().authenticate(request)
         if result is not None:

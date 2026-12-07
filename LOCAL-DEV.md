@@ -59,6 +59,10 @@ printed by the command along with each one's API token:
 | `dora@example.invalid` | Has **not** accepted the current Terms: 403 everywhere but the legal step |
 | `elena@example.invalid` | Staff: the admin site and the staff activity screens |
 
+A printed token is accepted for ten hours after the seed, as any token is after
+the sign-in that made it (`API_TOKEN_LIFETIME`). After that it answers 401, and
+signing in again — in the app, or `POST /api/auth/login/` — gives a new one.
+
 Sixty abstracts, a settled one with a gold standard, an inactive one, two
 debates with comments, and one classification attached to nobody — the shape left
 behind when somebody deletes their account and asks for their work to be kept.
