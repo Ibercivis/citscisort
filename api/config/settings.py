@@ -324,8 +324,7 @@ ACCOUNT_EMAIL_CONFIRMATION_AUTHENTICATED_REDIRECT_URL = f'{FRONTEND_URL}/dashboa
 # Password reset configuration
 PASSWORD_RESET_CONFIRM_URL = f'{FRONTEND_URL}/reset-password/{{uid}}/{{token}}'
 
-# How long an API token is accepted, counted from the sign-in that created it
-# (apps/authentication/tokens.py). Ten hours is the longest a session at the
+# See apps/authentication/tokens.py. Ten hours is the longest a session at the
 # Ibercivis sign-in service lasts, so a browser left signed in here is signed
 # out no later than it would be there.
 API_TOKEN_LIFETIME = timedelta(hours=10)
@@ -338,7 +337,6 @@ REST_AUTH = {
     'REGISTER_PERMISSION_CLASSES': ('rest_framework.permissions.AllowAny',),
     'LOGIN_SERIALIZER': 'apps.authentication.serializers.CustomLoginSerializer',
     'PASSWORD_RESET_SERIALIZER': 'apps.authentication.serializers.CustomPasswordResetSerializer',
-    # Every way in gets its token here: replaces one past API_TOKEN_LIFETIME.
     'TOKEN_CREATOR': 'apps.authentication.tokens.create_token',
 }
 

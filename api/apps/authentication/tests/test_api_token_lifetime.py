@@ -1,10 +1,7 @@
 """
-How long an API token is accepted, and what signing in does once it is not.
+An API token past `API_TOKEN_LIFETIME`, and signing in or out once it is.
 
-A token is accepted for ten hours from the sign-in that created it, and then
-answered 401 on every endpoint. Signing in again, by any way in, replaces an
-expired token with a new one; signing in while the token is still accepted
-keeps it, so the person's other browsers stay signed in.
+The rule itself is in `apps/authentication/tokens.py`.
 """
 from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
@@ -94,7 +91,6 @@ class SigningInWithAPassword(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
 
     def test_while_the_token_is_accepted_gives_the_same_token(self):
-        """A new token would sign the person out of every other browser."""
         first = self.sign_in()
         signed_in_ago(first, NEARLY_EXPIRED)
 
@@ -135,3 +131,15 @@ class SigningInWithAnIbercivisAccount(TestCase):
         self.assertEqual(signed_out.status_code, 200, signed_out.content)
         hint = parse_qs(urlsplit(signed_out.json()['redirect_url']).query)['id_token_hint']
         self.assertEqual(hint, [latest])
+
+    def test_signing_out_with_an_expired_token_still_ends_the_service_session(self):
+        key, id_token = self.sign_in()
+        signed_in_ago(key, JUST_EXPIRED)
+
+        with service.answering(token_response={}):
+            signed_out = self.client.post(SIGN_OUT, HTTP_AUTHORIZATION=f'Token {key}')
+
+        self.assertEqual(signed_out.status_code, 200, signed_out.content)
+        hint = parse_qs(urlsplit(signed_out.json()['redirect_url']).query)['id_token_hint']
+        self.assertEqual(hint, [id_token])
+        self.assertFalse(Token.objects.filter(key=key).exists())
