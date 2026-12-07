@@ -77,6 +77,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'apps.authentication.session_lifetime.SessionLifetimeMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'allauth.account.middleware.AccountMiddleware',
@@ -328,6 +329,11 @@ PASSWORD_RESET_CONFIRM_URL = f'{FRONTEND_URL}/reset-password/{{uid}}/{{token}}'
 # Ibercivis sign-in service lasts, so a browser left signed in here is signed
 # out no later than it would be there.
 API_TOKEN_LIFETIME = timedelta(hours=10)
+
+# A Django session lasts no longer than the token, so a cookie nobody uses
+# expires as well. apps/authentication/session_lifetime.py holds the limit for a
+# session that is used.
+SESSION_COOKIE_AGE = int(API_TOKEN_LIFETIME.total_seconds())
 
 # dj-rest-auth Configuration
 REST_AUTH = {
