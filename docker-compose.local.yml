@@ -58,13 +58,10 @@ services:
       IBERCIVIS_ACCOUNT_CLIENT_ID: ${IBERCIVIS_ACCOUNT_CLIENT_ID:-}
       IBERCIVIS_ACCOUNT_CLIENT_SECRET: ${IBERCIVIS_ACCOUNT_CLIENT_SECRET:-}
       IBERCIVIS_ACCOUNT_REDIRECT_URI: ${IBERCIVIS_ACCOUNT_REDIRECT_URI:-http://localhost:3020/auth/ibercivis/callback}
-    # The Ibercivis sign-in service runs as a separate stack, on its own
-    # Docker network, and this container cannot resolve a `.localhost` name to
-    # anything but itself. So that name is pointed at the host, where that
-    # stack publishes its port. The browser needs no such help: it resolves
-    # `.localhost` to the loopback already.
+    # The Ibercivis sign-in service's name, pointed at the host where its stack
+    # publishes its port. `LOCAL-DEV.md`, "Two stacks, two networks", says why.
     extra_hosts:
-      - "broker.localhost:host-gateway"
+      - "broker.localtest.me:host-gateway"
     depends_on:
       db:
         condition: service_healthy
@@ -105,7 +102,7 @@ services:
     volumes:
       - ./api:/app
     extra_hosts:
-      - "broker.localhost:host-gateway"
+      - "broker.localtest.me:host-gateway"
     environment: *api-environment
     depends_on:
       db:

@@ -96,7 +96,7 @@ The service used here is the Ibercivis shared sign-in, which runs as a set of
 containers of its own. Start it from
 [`Ibercivis/citsci-federation`](https://github.com/Ibercivis/citsci-federation)
 — `pnpm broker:up` in that repository brings it up at
-<http://broker.localhost:8080/realms/citsci> — and that repository is also where
+<https://broker.localtest.me:8443/realms/citsci> — and that repository is also where
 the registration for this project is declared, so the client id, the secret and
 the one callback page it will accept all come from there. It is a separate
 project with its own documentation; nothing in this repository needs to know
@@ -112,7 +112,7 @@ To point this stack at the service, in a `.env` beside
 `docker-compose.local.yml`:
 
 ```sh
-IBERCIVIS_ACCOUNT_ISSUER=http://broker.localhost:8080/realms/citsci
+IBERCIVIS_ACCOUNT_ISSUER=https://broker.localtest.me:8443/realms/citsci
 IBERCIVIS_ACCOUNT_CLIENT_ID=citscisort
 IBERCIVIS_ACCOUNT_CLIENT_SECRET=citscisort-development-secret
 IBERCIVIS_ACCOUNT_REDIRECT_URI=http://localhost:3020/auth/ibercivis/callback
@@ -121,7 +121,7 @@ IBERCIVIS_ACCOUNT_REDIRECT_URI=http://localhost:3020/auth/ibercivis/callback
 and in `react-code/.env`:
 
 ```sh
-VITE_IBERCIVIS_ACCOUNT_ISSUER=http://broker.localhost:8080/realms/citsci
+VITE_IBERCIVIS_ACCOUNT_ISSUER=https://broker.localtest.me:8443/realms/citsci
 VITE_IBERCIVIS_ACCOUNT_CLIENT_ID=citscisort
 ```
 
@@ -143,19 +143,59 @@ API's differ from each other.
 **A trailing slash on the issuer is taken off** wherever it is set, so one left
 in does no harm.
 
-**Two stacks, two networks**, and this is the part that is not obvious. The
-browser resolves `broker.localhost` to the loopback on its own, with no
-`/etc/hosts` line. The API container cannot: that name is on another compose
-project's network, and a container resolving a `.localhost` name finds itself.
-So `docker-compose.local.yml` gives the API and the worker
+**Two stacks, two networks**, and this is the part that is not obvious. Public
+DNS answers the loopback for `broker.localtest.me`, so the browser finds the
+service with no `/etc/hosts` line. The API container finds itself instead,
+because inside a container the loopback is the container. So
+`docker-compose.local.yml` gives the API and the worker
 
 ```yaml
 extra_hosts:
-  - "broker.localhost:host-gateway"
+  - "broker.localtest.me:host-gateway"
 ```
 
 which points the name at the host, where the other stack publishes its port.
-Without it the code redemption fails with a DNS error and nothing says why.
+Without it the code redemption fails with `Connection refused` and nothing says
+why.
+
+**The service's certificate is signed by a local authority** that the
+container does not trust. `pnpm broker:up` writes that authority, after the
+public ones, to `proxy/data/ca/bundle.crt` in the service's repository. Mount
+it and name it twice, in a `docker-compose.override.yml` beside the compose
+file. That file is not in this repository:
+
+```yaml
+x-sign-in-service-authority: &authority
+  SSL_CERT_FILE: /sign-in-service-ca/bundle.crt
+  REQUESTS_CA_BUNDLE: /sign-in-service-ca/bundle.crt
+services:
+  api:
+    environment: *authority
+    volumes:
+      - /path/to/citsci-federation/proxy/data/ca:/sign-in-service-ca:ro
+  worker:
+    environment: *authority
+    volumes:
+      - /path/to/citsci-federation/proxy/data/ca:/sign-in-service-ca:ro
+```
+
+Both variables are needed. allauth calls the service through `requests`, which
+reads `REQUESTS_CA_BUNDLE`. The key fetch in `verify_id_token` goes through
+Python's own `ssl`, which reads `SSL_CERT_FILE`. With either one missing, the
+sign-in fails with a certificate error. Name `bundle.crt`, not the `root.crt`
+beside it: the bundle carries the public authorities too, so every other HTTPS
+call the API makes, Google sign-in among them, still verifies.
+
+**Name the override on the command line, after the compose file.** Docker
+Compose reads an override file by itself only when no `-f` is given, and every
+command here gives one:
+
+```sh
+docker compose -f docker-compose.local.yml -f docker-compose.override.yml up -d
+```
+
+The browser has to trust that authority too. The service's own documentation
+says how.
 
 ### The refusals
 
