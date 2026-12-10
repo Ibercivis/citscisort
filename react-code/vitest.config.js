@@ -12,6 +12,10 @@ export default defineConfig({
   },
   test: {
     environment: 'happy-dom',
+    // From Node 25, Node defines a `localStorage` of its own, which hides
+    // happy-dom's and leaves it undefined in every test. Node 24 accepts the
+    // flag as well, so one config serves both.
+    execArgv: ['--no-experimental-webstorage'],
     globals: true,
     setupFiles: ['./src/test/setup.js'],
     include: ['src/**/*.test.{js,jsx}'],
