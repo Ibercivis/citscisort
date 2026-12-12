@@ -374,6 +374,7 @@ IBERCIVIS_ACCOUNT_REDIRECT_URI = config(
 # column, and the id the provider entry below is registered under. Not
 # configuration: changing it would orphan every account already stored.
 IBERCIVIS_ACCOUNT_PROVIDER_ID = 'ibercivis'
+IBERCIVIS_ACCOUNT_LINKING = config('IBERCIVIS_ACCOUNT_LINKING', cast=bool, default=False)
 
 SOCIALACCOUNT_PROVIDERS = {
     'google': {
@@ -415,11 +416,8 @@ if IBERCIVIS_ACCOUNT_ISSUER:
                 'settings': {'server_url': IBERCIVIS_ACCOUNT_ISSUER},
             },
         ],
-        # Deliberately **not** 'EMAIL_AUTHENTICATION'. An Ibercivis account
-        # arriving at an address this project already holds is refused rather
-        # than let into that account, and the sign-in page says so before
-        # anybody chooses it. Connecting the two is a separate decision that
-        # needs more evidence than a matching address.
+        # Automatic email authentication would bypass local confirmation
+        # and the choice to link an existing account.
     }
 
 # Switched off globally and set per provider above. Google keeps the behaviour

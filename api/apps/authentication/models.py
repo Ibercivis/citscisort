@@ -18,3 +18,14 @@ class IbercivisIdToken(models.Model):
         related_name='ibercivis_id_token',
     )
     id_token = models.TextField()
+
+
+class IbercivisLinkAcceptance(models.Model):
+    """Terms shown when linking, independent of later profile updates."""
+    account = models.OneToOneField(
+        'socialaccount.SocialAccount', on_delete=models.CASCADE,
+        primary_key=True, related_name='acceptance',
+    )
+    terms_version = models.CharField(max_length=50)
+    privacy_version = models.CharField(max_length=50)
+    accepted_at = models.DateTimeField(auto_now_add=True)

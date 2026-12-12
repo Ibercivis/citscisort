@@ -1,18 +1,48 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link as RouterLink, useLocation } from 'react-router-dom';
-import { Alert, Box, Button, CircularProgress, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Link, Paper, Stack, Typography } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
 
-/**
- * Where the Ibercivis sign-in service sends the browser back to, with an
- * authorization code in the query string. The code goes straight to this
- * project's API, which redeems it; this page only waits and then gets out of
- * the way.
- */
+function signInError(error) {
+  return error.response?.data?.non_field_errors?.[0]
+    || error.response?.data?.detail
+    || error.message
+    || 'The sign-in was not completed';
+}
+
+function LinkOffer({ offer, onAccept, onDecline }) {
+  return (
+    <Stack spacing={2} sx={{ overflowWrap: 'anywhere' }}>
+      <Typography component="h1" variant="h5">Link your CitSciSort account?</Typography>
+      <Typography>
+        We found your account for <strong>{offer.email}</strong>. Linking lets you use
+        Ibercivis to sign in to that account and keep your profile and classifications.
+      </Typography>
+      <Typography>
+        By linking, you accept the CitSciSort{' '}
+        <Link href="/about?tab=terms" target="_blank" rel="noopener noreferrer">
+          Terms of Use ({offer.terms_version})
+        </Link>{' '}and{' '}
+        <Link href="/about?tab=privacy" target="_blank" rel="noopener noreferrer">
+          Privacy Policy ({offer.privacy_version})
+        </Link>.
+      </Typography>
+      <Typography variant="body2">
+        If you decline, you stay signed out of CitSciSort. Your account stays unchanged
+        and no second account is created. For access, export or deletion without signing
+        in, email <Link href="mailto:ethics@ibercivis.es">ethics@ibercivis.es</Link>.
+      </Typography>
+      <Button variant="contained" onClick={onAccept}>Accept and link account</Button>
+      <Button onClick={onDecline}>Decline</Button>
+    </Stack>
+  );
+}
+
 const IbercivisCallback = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { completeIbercivisSignIn } = useAuth();
+  const { completeIbercivisSignIn, acceptIbercivisLink } = useAuth();
+  const [offer, setOffer] = useState(null);
   const [problem, setProblem] = useState('');
   // The code may be redeemed once. A second run — React's development double
   // render, or a refresh — would post a code the service has already spent.
@@ -23,19 +53,33 @@ const IbercivisCallback = () => {
     started.current = true;
 
     completeIbercivisSignIn(location.search)
-      .then(() => navigate('/dashboard', { replace: true }))
-      .catch((error) => setProblem(
-        error.response?.data?.non_field_errors?.[0]
-        || error.response?.data?.detail
-        || error.message
-        || 'The sign-in was not completed',
-      ));
+      .then((result) => {
+        if (result.link_ticket) setOffer(result);
+        else navigate('/dashboard', { replace: true });
+      })
+      .catch((error) => setProblem(signInError(error)));
   }, [completeIbercivisSignIn, location.search, navigate]);
+
+  const accept = async () => {
+    setOffer(null);
+    try {
+      await acceptIbercivisLink(offer.link_ticket);
+      navigate('/dashboard', { replace: true });
+    } catch (error) {
+      setProblem(signInError(error));
+    }
+  };
 
   return (
     <Stack sx={{ minHeight: '60vh', justifyContent: 'center', alignItems: 'center', p: 3 }}>
       <Paper elevation={3} sx={{ p: 4, maxWidth: 480, width: '100%' }}>
-        {problem ? (
+        {offer ? (
+          <LinkOffer
+            offer={offer}
+            onAccept={accept}
+            onDecline={() => navigate('/login', { replace: true })}
+          />
+        ) : problem ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Typography component="h1" variant="h6">Not signed in</Typography>
             <Alert severity="error">{problem}</Alert>

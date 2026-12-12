@@ -54,6 +54,7 @@ services:
       # Signing in with an Ibercivis account. Empty on purpose: the route
       # answers 404 until somebody fills these in, and `LOCAL-DEV.md` says
       # where the values come from.
+      IBERCIVIS_ACCOUNT_LINKING: ${IBERCIVIS_ACCOUNT_LINKING:-False}
       IBERCIVIS_ACCOUNT_ISSUER: ${IBERCIVIS_ACCOUNT_ISSUER:-}
       IBERCIVIS_ACCOUNT_CLIENT_ID: ${IBERCIVIS_ACCOUNT_CLIENT_ID:-}
       IBERCIVIS_ACCOUNT_CLIENT_SECRET: ${IBERCIVIS_ACCOUNT_CLIENT_SECRET:-}

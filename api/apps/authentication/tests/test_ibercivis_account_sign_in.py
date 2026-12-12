@@ -8,13 +8,15 @@ RSA key, so every refusal below comes from the verification in
 """
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 
 from apps.authentication.ibercivis_account import KEPT_CLAIMS
-from apps.classifications.models import UserProfile
+from apps.classifications.models import DailyActivity, UserProfile
 
 from . import ibercivis_service as service
 
@@ -260,10 +262,9 @@ class RefusingAnythingButACode(TestCase):
         self.assertEqual(stand_in.token_requests, [])
 
 
-@override_settings(**service.SETTINGS)
+@override_settings(IBERCIVIS_ACCOUNT_LINKING=True, **service.SETTINGS)
 class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
-    """The account that already exists is never reached this way, and never
-    damaged by the attempt."""
+    """Linking an existing account takes an explicit decision."""
 
     def setUp(self):
         self.existing = User.objects.create_user(
@@ -278,7 +279,116 @@ class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
             primary=True,
         )
 
-    def test_the_arrival_is_refused(self):
+    def offer(self):
+        with service.signing_in(email='Arrival@example.invalid'):
+            response = self.client.post(SIGN_IN, arrival(), content_type='application/json')
+        self.assertEqual(response.status_code, 202, response.content)
+        return response.json()
+
+    def accept(self, offer):
+        return self.client.post(
+            '/api/auth/ibercivis/link/',
+            {'link_ticket': offer['link_ticket'], 'accept': True},
+            content_type='application/json',
+        )
+
+    def test_accepting_once_signs_in_to_the_same_account_and_keeps_its_profile(self):
+        profile = self.existing.classification_profile
+        earlier = timezone.now()
+        profile.newsletter_opt_in_at = profile.activity_emails_opt_out_at = earlier
+        profile.terms_version_accepted = settings.CURRENT_TERMS_VERSION
+        profile.privacy_version_accepted = settings.CURRENT_PRIVACY_VERSION
+        profile.terms_accepted_at = profile.privacy_accepted_at = earlier
+        profile.save()
+        offer = self.offer()
+        response = self.accept(offer)
+        self.assertEqual(response.status_code, 200, response.content)
+        token = Token.objects.get(key=response.json()['key'])
+        self.assertEqual(token.user, self.existing)
+        self.assertTrue(token.ibercivis_id_token.id_token)
+        link = SocialAccount.objects.get(provider='ibercivis', uid=SUBJECT)
+        self.assertEqual(link.user, self.existing)
+        self.assertEqual(link.acceptance.terms_version, settings.CURRENT_TERMS_VERSION)
+        self.assertEqual(link.acceptance.privacy_version, settings.CURRENT_PRIVACY_VERSION)
+        self.assertGreaterEqual(link.acceptance.accepted_at, earlier)
+        profile.refresh_from_db()
+        self.assertEqual(profile.newsletter_opt_in_at, earlier)
+        self.assertEqual(profile.activity_emails_opt_out_at, earlier)
+        self.assertEqual(profile.terms_accepted_at, earlier)
+        self.assertEqual(profile.privacy_accepted_at, earlier)
+        with service.signing_in():
+            again = self.client.post(SIGN_IN, arrival(), content_type='application/json')
+        self.assertEqual(again.status_code, 200, again.content)
+        self.assertEqual(Token.objects.get(key=again.json()['key']).user, self.existing)
+
+    def test_leaving_without_accepting_changes_nothing(self):
+        profile = self.existing.classification_profile
+        before = UserProfile.objects.values().get(pk=profile.pk)
+        with service.signing_in(email='Arrival@example.invalid'):
+            response = self.client.post(SIGN_IN, arrival(), content_type='application/json')
+
+        self.assertEqual(response.status_code, 202, response.content)
+        self.assertTrue(response.json()['link_ticket'])
+        self.assertNotIn('key', response.json())
+        self.assertNotIn('sessionid', response.cookies)
+        self.assertFalse(Token.objects.exists())
+        self.assertFalse(SocialAccount.objects.exists())
+        self.assertEqual(UserProfile.objects.values().get(pk=profile.pk), before)
+        self.existing.refresh_from_db()
+        self.assertIsNone(self.existing.last_login)
+
+    def test_accepting_current_terms_also_satisfies_the_legal_gate(self):
+        offer = self.offer()
+        self.assertEqual(offer['terms_version'], settings.CURRENT_TERMS_VERSION)
+        self.assertEqual(offer['privacy_version'], settings.CURRENT_PRIVACY_VERSION)
+        key = self.accept(offer).json()['key']
+        status = self.client.get('/api/auth/legal-status/', HTTP_AUTHORIZATION=f'Token {key}')
+        self.assertFalse(status.json()['needs_acceptance'])
+
+    def test_two_accounts_differing_only_in_case_are_refused(self):
+        User.objects.create_user(username='other', email='ARRIVAL@example.invalid')
+        with service.signing_in():
+            result = self.client.post(SIGN_IN, arrival(), content_type='application/json')
+        self.assertEqual(result.status_code, 400, result.content)
+        self.assertFalse(SocialAccount.objects.exists())
+        self.assertFalse(Token.objects.exists())
+
+    def test_confirmation_must_match_the_address_on_this_account(self):
+        EmailAddress.objects.update(email='different@example.invalid')
+        with service.signing_in():
+            result = self.client.post(SIGN_IN, arrival(), content_type='application/json')
+        self.assertEqual(result.status_code, 400, result.content)
+        self.assertFalse(SocialAccount.objects.exists())
+
+    def test_confirmation_is_checked_again_when_accepting(self):
+        offer = self.offer()
+        EmailAddress.objects.update(verified=False)
+        self.assertEqual(self.accept(offer).status_code, 400)
+        self.assertFalse(SocialAccount.objects.exists())
+        self.assertFalse(Token.objects.exists())
+
+    def test_a_ticket_cannot_authorize_new_terms_or_be_reused(self):
+        offer = self.offer()
+        with override_settings(CURRENT_TERMS_VERSION='next'):
+            self.assertEqual(self.accept(offer).status_code, 400)
+        self.assertEqual(self.accept({'link_ticket': 'invalid'}).status_code, 400)
+        self.assertFalse(Token.objects.exists())
+        self.assertEqual(self.accept(offer).status_code, 200)
+        self.assertEqual(self.accept(offer).status_code, 400)
+        self.assertEqual(SocialAccount.objects.count(), 1)
+
+
+    @override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.dummy.DummyCache'}})
+    def test_an_existing_token_does_not_log_activity_for_a_declined_offer(self):
+        token = Token.objects.create(user=self.existing)
+        with service.signing_in():
+            result = self.client.post(SIGN_IN, arrival(), content_type='application/json',
+                                      HTTP_AUTHORIZATION=f'Token {token.key}')
+        self.assertEqual(result.status_code, 202, result.content)
+        self.assertFalse(DailyActivity.objects.exists())
+
+    @override_settings(IBERCIVIS_ACCOUNT_LINKING=False)
+    def test_the_arrival_is_refused_when_linking_is_off(self):
         with service.signing_in(email='arrival@example.invalid'):
             response = self.client.post(SIGN_IN, arrival(), content_type='application/json')
 
