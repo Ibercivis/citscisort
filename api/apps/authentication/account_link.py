@@ -18,6 +18,10 @@ from .models import IbercivisLinkAcceptance
 
 
 UNAVAILABLE = 'This account cannot be linked. Please contact CitSciSort for help.'
+SIGN_IN_AS_USUAL = (
+    'This email address already has a CitSciSort account. '
+    'Sign in with your password or Google instead.'
+)
 
 
 def existing_account(email):
@@ -26,7 +30,9 @@ def existing_account(email):
     addresses = EmailAddress.objects.filter(email__iexact=email)
     if not users and not addresses.exists():
         return None
-    if not settings.IBERCIVIS_ACCOUNT_LINKING or len(users) != 1:
+    if not settings.IBERCIVIS_ACCOUNT_LINKING:
+        raise ValidationError(SIGN_IN_AS_USUAL)
+    if len(users) != 1:
         raise ValidationError(UNAVAILABLE)
     user = users[0]
     if (not user.is_active

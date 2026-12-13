@@ -450,6 +450,7 @@ class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
             response = self.client.post(SIGN_IN, arrival(), content_type='application/json')
 
         self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn('Sign in with your password', response.json()['non_field_errors'][0])
 
     def test_no_second_account_is_made_and_nothing_is_connected(self):
         with service.signing_in(email='arrival@example.invalid'):
