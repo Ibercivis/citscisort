@@ -13,6 +13,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from freezegun import freeze_time
 from rest_framework.authtoken.models import Token
 
 from apps.authentication.ibercivis_account import KEPT_CLAIMS
@@ -279,11 +280,14 @@ class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
             primary=True,
         )
 
-    def offer(self):
+    def offer_response(self):
         with service.signing_in(email='Arrival@example.invalid'):
             response = self.client.post(SIGN_IN, arrival(), content_type='application/json')
         self.assertEqual(response.status_code, 202, response.content)
-        return response.json()
+        return response
+
+    def offer(self):
+        return self.offer_response().json()
 
     def accept(self, offer):
         return self.client.post(
@@ -324,10 +328,7 @@ class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
     def test_leaving_without_accepting_changes_nothing(self):
         profile = self.existing.classification_profile
         before = UserProfile.objects.values().get(pk=profile.pk)
-        with service.signing_in(email='Arrival@example.invalid'):
-            response = self.client.post(SIGN_IN, arrival(), content_type='application/json')
-
-        self.assertEqual(response.status_code, 202, response.content)
+        response = self.offer_response()
         self.assertTrue(response.json()['link_ticket'])
         self.assertNotIn('key', response.json())
         self.assertNotIn('sessionid', response.cookies)
@@ -336,6 +337,23 @@ class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
         self.assertEqual(UserProfile.objects.values().get(pk=profile.pk), before)
         self.existing.refresh_from_db()
         self.assertIsNone(self.existing.last_login)
+
+    def test_updating_the_profile_keeps_the_previous_legal_record(self):
+        profile = self.existing.classification_profile
+        earlier = timezone.now()
+        profile.terms_version_accepted = 'old-terms'
+        profile.privacy_version_accepted = 'old-privacy'
+        profile.terms_accepted_at = profile.privacy_accepted_at = earlier
+        profile.save()
+        self.assertEqual(self.accept(self.offer()).status_code, 200)
+        acceptance = SocialAccount.objects.get(uid=SUBJECT).acceptance
+        self.assertEqual(acceptance.previous_terms_version, 'old-terms')
+        self.assertEqual(acceptance.previous_privacy_version, 'old-privacy')
+        self.assertEqual(acceptance.previous_terms_accepted_at, earlier)
+        self.assertEqual(acceptance.previous_privacy_accepted_at, earlier)
+        profile.refresh_from_db()
+        self.assertEqual(profile.terms_version_accepted, settings.CURRENT_TERMS_VERSION)
+        self.assertEqual(profile.privacy_version_accepted, settings.CURRENT_PRIVACY_VERSION)
 
     def test_accepting_current_terms_also_satisfies_the_legal_gate(self):
         offer = self.offer()
@@ -367,6 +385,26 @@ class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
         self.assertFalse(SocialAccount.objects.exists())
         self.assertFalse(Token.objects.exists())
 
+    def test_an_expired_offer_or_negative_answer_cannot_sign_in(self):
+        offer = self.offer()
+        result = self.client.post(
+            '/api/auth/ibercivis/link/',
+            {'link_ticket': offer['link_ticket'], 'accept': False},
+            content_type='application/json',
+        )
+        self.assertEqual(result.status_code, 400)
+        with freeze_time(timezone.now() + timezone.timedelta(minutes=6)):
+            self.assertEqual(self.accept(offer).status_code, 400)
+        self.assertFalse(Token.objects.exists())
+        self.assertFalse(SocialAccount.objects.exists())
+
+    def test_another_subject_cannot_take_over_a_linked_account(self):
+        self.assertEqual(self.accept(self.offer()).status_code, 200)
+        with service.signing_in(subject='different-subject'):
+            result = self.client.post(SIGN_IN, arrival(), content_type='application/json')
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(SocialAccount.objects.get().uid, SUBJECT)
+
     def test_a_ticket_cannot_authorize_new_terms_or_be_reused(self):
         offer = self.offer()
         with override_settings(CURRENT_TERMS_VERSION='next'):
@@ -376,7 +414,6 @@ class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
         self.assertEqual(self.accept(offer).status_code, 200)
         self.assertEqual(self.accept(offer).status_code, 400)
         self.assertEqual(SocialAccount.objects.count(), 1)
-
 
     @override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.dummy.DummyCache'}})
     def test_an_existing_token_does_not_log_activity_for_a_declined_offer(self):

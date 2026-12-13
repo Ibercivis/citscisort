@@ -19,6 +19,10 @@ class Migration(migrations.Migration):
                 ('terms_version', models.CharField(max_length=50)),
                 ('privacy_version', models.CharField(max_length=50)),
                 ('accepted_at', models.DateTimeField(auto_now_add=True)),
+                ('previous_terms_version', models.CharField(blank=True, max_length=50)),
+                ('previous_privacy_version', models.CharField(blank=True, max_length=50)),
+                ('previous_terms_accepted_at', models.DateTimeField(null=True)),
+                ('previous_privacy_accepted_at', models.DateTimeField(null=True)),
             ],
         ),
     ]

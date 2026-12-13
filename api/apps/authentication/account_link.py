@@ -95,20 +95,7 @@ class AcceptLinkSerializer(serializers.Serializer):
             user=user, provider=settings.IBERCIVIS_ACCOUNT_PROVIDER_ID,
             uid=claims['sub'], extra_data=claims,
         )
-        acceptance = IbercivisLinkAcceptance.objects.create(account=account, **legal_versions())
-
-        # Keep the original dates for versions already accepted.
         profile, _ = UserProfile.objects.select_for_update().get_or_create(user=user)
-        changed = []
-        if profile.terms_version_accepted != acceptance.terms_version:
-            profile.terms_version_accepted = acceptance.terms_version
-            profile.terms_accepted_at = acceptance.accepted_at
-            changed.extend(['terms_version_accepted', 'terms_accepted_at'])
-        if profile.privacy_version_accepted != acceptance.privacy_version:
-            profile.privacy_version_accepted = acceptance.privacy_version
-            profile.privacy_accepted_at = acceptance.accepted_at
-            changed.extend(['privacy_version_accepted', 'privacy_accepted_at'])
-        if changed:
-            profile.save(update_fields=changed)
+        IbercivisLinkAcceptance.record(account, profile, **legal_versions())
         self.context['request'].ibercivis_id_token = pending['id_token']
         return {'user': user}

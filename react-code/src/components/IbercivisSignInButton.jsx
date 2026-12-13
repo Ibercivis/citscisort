@@ -29,9 +29,10 @@ const IbercivisSignInButton = ({ label = 'Sign in with Ibercivis' }) => {
           {leaving ? 'Signing in...' : label}
         </Button>
         <Typography variant="caption" color="text.secondary">
-          Use the email address you confirmed here to keep your classifications.
-          If linking is available, you’ll be asked before your accounts are linked.
-          A new address creates a separate CitSciSort account.
+          Already have an account? Use your confirmed address. If linking is available,
+          you’ll be asked to link your account and keep your classifications. Otherwise,
+          sign in as usual with your password or Google. A new address creates a separate
+          account without your earlier classifications.
         </Typography>
         {problem && <Alert severity="error">{problem}</Alert>}
       </Box>

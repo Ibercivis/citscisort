@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { CURRENT_TERMS_VERSION, CURRENT_PRIVACY_VERSION } from '../config/legal'
 import IbercivisCallback from './IbercivisCallback'
 
 const complete = vi.fn()
@@ -13,7 +14,7 @@ vi.mock('../context/AuthContext', () => ({
 async function openOffer() {
   complete.mockResolvedValue({
     link_ticket: 'one-use', email: 'arrival@example.invalid',
-    terms_version: '04-26', privacy_version: '04-26',
+    terms_version: CURRENT_TERMS_VERSION, privacy_version: CURRENT_PRIVACY_VERSION,
   })
   render(
     <MemoryRouter initialEntries={['/callback?code=one']}>
@@ -28,6 +29,17 @@ async function openOffer() {
 }
 
 describe('linking an existing CitSciSort account', () => {
+  it('blocks acceptance if the web app has different legal text', async () => {
+    complete.mockResolvedValue({
+      link_ticket: 'one-use', email: 'arrival@example.invalid',
+      terms_version: 'newer', privacy_version: CURRENT_PRIVACY_VERSION,
+    })
+    render(<MemoryRouter><IbercivisCallback /></MemoryRouter>)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/reload/i)
+    expect(screen.queryByRole('button', { name: /accept/i })).toBeNull()
+    expect(accept).not.toHaveBeenCalled()
+  })
+
   it('allows declining without completing sign-in', async () => {
     await openOffer()
     expect(screen.getByRole('link', { name: /terms of use/i })).toHaveAttribute('href', '/about?tab=terms')

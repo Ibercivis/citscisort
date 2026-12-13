@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link as RouterLink, useLocation } from 'react-router-dom';
 import { Alert, Box, Button, CircularProgress, Link, Paper, Stack, Typography } from '@mui/material';
+import { CURRENT_TERMS_VERSION, CURRENT_PRIVACY_VERSION } from '../config/legal';
 import { useAuth } from '../context/AuthContext';
 
 function signInError(error) {
@@ -54,8 +55,14 @@ const IbercivisCallback = () => {
 
     completeIbercivisSignIn(location.search)
       .then((result) => {
-        if (result.link_ticket) setOffer(result);
-        else navigate('/dashboard', { replace: true });
+        if (!result.link_ticket) {
+          navigate('/dashboard', { replace: true });
+        } else if (result.terms_version !== CURRENT_TERMS_VERSION
+          || result.privacy_version !== CURRENT_PRIVACY_VERSION) {
+          setProblem('The legal documents have changed. Reload CitSciSort and sign in again.');
+        } else {
+          setOffer(result);
+        }
       })
       .catch((error) => setProblem(signInError(error)));
   }, [completeIbercivisSignIn, location.search, navigate]);

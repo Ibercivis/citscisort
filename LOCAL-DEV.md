@@ -213,8 +213,8 @@ rather than being asked to confirm.
 
 Set `IBERCIVIS_ACCOUNT_LINKING=True` in the local stack's `.env` and recreate
 the API after applying the migrations. Leave it off until the coordinated
-change to sign-in outside local testing. With it off, an existing address
-is refused.
+change to sign-in outside local testing. Turning it off blocks new links. Accounts already
+linked can still sign in through Ibercivis.
 
 Try an address confirmed here and at Ibercivis. Declining leaves the account
 untouched. Accepting keeps its classifications and email preferences.
