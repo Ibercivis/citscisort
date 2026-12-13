@@ -371,6 +371,26 @@ class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
         self.assertFalse(SocialAccount.objects.exists())
         self.assertFalse(Token.objects.exists())
 
+    def assert_refused(self):
+        with service.signing_in():
+            result = self.client.post(SIGN_IN, arrival(), content_type='application/json')
+        self.assertEqual(result.status_code, 400, result.content)
+        self.assertFalse(SocialAccount.objects.exists())
+        self.assertFalse(Token.objects.exists())
+
+    def test_an_address_another_account_holds_in_allauths_table_is_refused(self):
+        other = User.objects.create_user(username='other', email='other@example.invalid')
+        EmailAddress.objects.create(user=other, email='ARRIVAL@example.invalid', verified=False)
+        self.assert_refused()
+
+    def test_an_address_only_allauths_table_holds_is_refused(self):
+        User.objects.filter(pk=self.existing.pk).update(email='moved@example.invalid')
+        self.assert_refused()
+
+    def test_an_inactive_account_is_refused(self):
+        User.objects.filter(pk=self.existing.pk).update(is_active=False)
+        self.assert_refused()
+
     def test_confirmation_must_match_the_address_on_this_account(self):
         EmailAddress.objects.update(email='different@example.invalid')
         with service.signing_in():
