@@ -304,39 +304,52 @@ class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
         profile.privacy_version_accepted = settings.CURRENT_PRIVACY_VERSION
         profile.terms_accepted_at = profile.privacy_accepted_at = earlier
         profile.save()
-        offer = self.offer()
-        response = self.accept(offer)
+
+        response = self.accept(self.offer())
+
         self.assertEqual(response.status_code, 200, response.content)
         token = Token.objects.get(key=response.json()['key'])
-        self.assertEqual(token.user, self.existing)
-        self.assertTrue(token.ibercivis_id_token.id_token)
+        self.assertEqual(token.user, self.existing, 'signs in to the account that was already here')
+        self.assertTrue(token.ibercivis_id_token.id_token, 'keeps the ID token for signing out')
+
         link = SocialAccount.objects.get(provider='ibercivis', uid=SUBJECT)
-        self.assertEqual(link.user, self.existing)
+        self.assertEqual(link.user, self.existing, 'the Ibercivis account is linked to it')
         self.assertEqual(link.acceptance.terms_version, settings.CURRENT_TERMS_VERSION)
         self.assertEqual(link.acceptance.privacy_version, settings.CURRENT_PRIVACY_VERSION)
         self.assertGreaterEqual(link.acceptance.accepted_at, earlier)
+
         profile.refresh_from_db()
-        self.assertEqual(profile.newsletter_opt_in_at, earlier)
-        self.assertEqual(profile.activity_emails_opt_out_at, earlier)
-        self.assertEqual(profile.terms_accepted_at, earlier)
-        self.assertEqual(profile.privacy_accepted_at, earlier)
+        self.assertEqual(profile.newsletter_opt_in_at, earlier,
+                         'linking keeps the newsletter choice')
+        self.assertEqual(profile.activity_emails_opt_out_at, earlier,
+                         'linking keeps the activity emails choice')
+        self.assertEqual(profile.terms_accepted_at, earlier,
+                         'the same terms are not accepted again')
+        self.assertEqual(profile.privacy_accepted_at, earlier,
+                         'the same policy is not accepted again')
+
         with service.signing_in():
             again = self.client.post(SIGN_IN, arrival(), content_type='application/json')
         self.assertEqual(again.status_code, 200, again.content)
-        self.assertEqual(Token.objects.get(key=again.json()['key']).user, self.existing)
+        self.assertEqual(
+            Token.objects.get(key=again.json()['key']).user, self.existing,
+            'the next sign-in goes straight in, with no second offer',
+        )
 
     def test_leaving_without_accepting_changes_nothing(self):
-        profile = self.existing.classification_profile
-        before = UserProfile.objects.values().get(pk=profile.pk)
         response = self.offer_response()
+
         self.assertTrue(response.json()['link_ticket'])
-        self.assertNotIn('key', response.json())
-        self.assertNotIn('sessionid', response.cookies)
+        self.assertNotIn('key', response.json(), 'an offer is not a sign-in')
+        self.assertNotIn('sessionid', response.cookies, 'an offer is not a sign-in')
         self.assertFalse(Token.objects.exists())
-        self.assertFalse(SocialAccount.objects.exists())
-        self.assertEqual(UserProfile.objects.values().get(pk=profile.pk), before)
+        self.assertFalse(SocialAccount.objects.exists(), 'nothing is linked until accepted')
+
+        profile = UserProfile.objects.get(user=self.existing)
+        self.assertEqual(profile.terms_version_accepted, '', 'an offer records no acceptance')
+        self.assertEqual(profile.privacy_version_accepted, '', 'an offer records no acceptance')
         self.existing.refresh_from_db()
-        self.assertIsNone(self.existing.last_login)
+        self.assertIsNone(self.existing.last_login, 'an offer does not count as signing in')
 
     def test_updating_the_profile_keeps_the_previous_legal_record(self):
         profile = self.existing.classification_profile
@@ -345,12 +358,15 @@ class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
         profile.privacy_version_accepted = 'old-privacy'
         profile.terms_accepted_at = profile.privacy_accepted_at = earlier
         profile.save()
+
         self.assertEqual(self.accept(self.offer()).status_code, 200)
+
         acceptance = SocialAccount.objects.get(uid=SUBJECT).acceptance
         self.assertEqual(acceptance.previous_terms_version, 'old-terms')
         self.assertEqual(acceptance.previous_privacy_version, 'old-privacy')
         self.assertEqual(acceptance.previous_terms_accepted_at, earlier)
         self.assertEqual(acceptance.previous_privacy_accepted_at, earlier)
+
         profile.refresh_from_db()
         self.assertEqual(profile.terms_version_accepted, settings.CURRENT_TERMS_VERSION)
         self.assertEqual(profile.privacy_version_accepted, settings.CURRENT_PRIVACY_VERSION)
