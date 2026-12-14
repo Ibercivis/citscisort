@@ -1,0 +1,20 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+  Shown instead of the admin's password form while IBERCIVIS_ACCOUNT_ONLY is
+  on. apps/authentication/ibercivis_account_only.py says why.
+{% endcomment %}
+
+{% block nav-breadcrumbs %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block usertools %}{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <p>The admin no longer takes a password.</p>
+  <p>
+    Sign in with your Ibercivis account at
+    <a href="{{ sign_in_url }}">{{ sign_in_url }}</a>, using the email address
+    of your CitSciSort account, then come back to this page in the same browser.
+  </p>
+</div>
+{% endblock %}

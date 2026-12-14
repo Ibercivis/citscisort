@@ -248,6 +248,19 @@ The ID token from the sign-in is kept for this, in
 `authentication.IbercivisIdToken`, one row per API token, and is deleted with
 the token.
 
+### Closing every other way in
+
+Set `IBERCIVIS_ACCOUNT_ONLY=True` and recreate the API. Every way in that
+`apps/authentication/ibercivis_account_only.py` closes then answers 403, and the
+web app shows only the Ibercivis button. The API refuses to start with it on and
+`IBERCIVIS_ACCOUNT_ISSUER` empty.
+
+**Staff reach the admin through the web app**: sign in with Ibercivis there,
+then open `/admin/` in the same browser.
+
+`python manage.py end_every_sign_in` signs everybody out, the tokens `seed_local`
+printed included.
+
 ## The tests
 
 ```sh

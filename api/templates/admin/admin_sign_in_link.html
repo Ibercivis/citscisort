@@ -1,0 +1,19 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+  Asks before a link from `manage.py admin_sign_in_link` signs anybody in, so
+  that whatever fetches the link to preview it neither signs in nor uses it up.
+{% endcomment %}
+
+{% block nav-breadcrumbs %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block usertools %}{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <form method="post">
+    {% csrf_token %}
+    <p>Sign in to the admin as {{ account.email }}.</p>
+    <input type="submit" value="Sign in">
+  </form>
+</div>
+{% endblock %}

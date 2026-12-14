@@ -43,6 +43,7 @@ from dj_rest_auth.registration.serializers import SocialLoginSerializer
 from dj_rest_auth.registration.views import SocialLoginView
 from dj_rest_auth.views import LogoutView
 from django.conf import settings
+from django.contrib.auth import login as django_login
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from rest_framework import serializers
@@ -308,6 +309,13 @@ class AcceptIbercivisLinkView(IbercivisAccountLoginView):
         except IntegrityError as error:
             # A concurrent sign-in may have claimed this subject.
             raise serializers.ValidationError(UNAVAILABLE) from error
+
+    def login(self):
+        super().login()
+        # Every later sign-in opens a Django session through allauth, and the
+        # admin reads it. This one never passes through allauth's sign-in, so
+        # without this a staff member would sign in twice to reach the admin.
+        django_login(self.request, self.user, backend='django.contrib.auth.backends.ModelBackend')
 
 
 #: How long a sign-out waits for the service's discovery document, in seconds.

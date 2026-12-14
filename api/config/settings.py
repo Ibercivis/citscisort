@@ -78,6 +78,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'apps.authentication.session_lifetime.SessionLifetimeMiddleware',
+    'apps.authentication.ibercivis_account_only.IbercivisAccountOnlyMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'allauth.account.middleware.AccountMiddleware',
@@ -375,6 +376,17 @@ IBERCIVIS_ACCOUNT_REDIRECT_URI = config(
 # configuration: changing it would orphan every account already stored.
 IBERCIVIS_ACCOUNT_PROVIDER_ID = 'ibercivis'
 IBERCIVIS_ACCOUNT_LINKING = config('IBERCIVIS_ACCOUNT_LINKING', cast=bool, default=False)
+
+# Closes every way in but an Ibercivis account.
+# apps/authentication/ibercivis_account_only.py says what closes and what stays open.
+IBERCIVIS_ACCOUNT_ONLY = config('IBERCIVIS_ACCOUNT_ONLY', cast=bool, default=False)
+if IBERCIVIS_ACCOUNT_ONLY and not IBERCIVIS_ACCOUNT_ISSUER:
+    # Not ImproperlyConfigured, which manage.py catches while reading settings
+    # and replaces with an error that does not mention this.
+    raise RuntimeError(
+        'IBERCIVIS_ACCOUNT_ONLY closes every way in but an Ibercivis account, '
+        'and IBERCIVIS_ACCOUNT_ISSUER is empty, so nobody could sign in.'
+    )
 
 SOCIALACCOUNT_PROVIDERS = {
     'google': {

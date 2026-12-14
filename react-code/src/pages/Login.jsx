@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import IbercivisSignInButton from '../components/IbercivisSignInButton';
+import { useIbercivisAccountOnly } from '../services/signInOptionsService';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -25,6 +26,9 @@ const Login = () => {
     password: '',
   });
   const [loading, setLoading] = useState(false);
+  // The password form, the reset and Google wait for the API's answer, so
+  // nothing it would refuse is shown even for a moment.
+  const ownWaysIn = useIbercivisAccountOnly() === false;
 
   // Get the page they were trying to access
   const from = location.state?.from?.pathname || '/dashboard';
@@ -150,51 +154,55 @@ const Login = () => {
               Sign In
             </Typography>
 
-            <Box component="form" onSubmit={handleSubmit} sx={{ mt: 1 }}>
-              <TextField
-                margin="normal"
-                required
-                fullWidth
-                id="email"
-                label="Email"
-                name="email"
-                autoComplete="email"
-                autoFocus
-                value={formData.email}
-                onChange={handleChange}
-              />
-              <TextField
-                margin="normal"
-                required
-                fullWidth
-                name="password"
-                label="Password"
-                type="password"
-                id="password"
-                autoComplete="current-password"
-                value={formData.password}
-                onChange={handleChange}
-              />
-              <Button
-                type="submit"
-                fullWidth
-                variant="contained"
-                sx={{ mt: 3, mb: 2 }}
-                disabled={loading}
-              >
-                {loading ? 'Signing in...' : 'Sign In'}
-              </Button>
-              <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 1 }}>
-                <Link component={RouterLink} to="/reset-password" variant="body2">
-                  Forgot password?
-                </Link>
-                <Link component={RouterLink} to="/register" variant="body2">
-                  Don't have an account? Sign up
-                </Link>
+            {ownWaysIn ? (
+              <Box component="form" onSubmit={handleSubmit} sx={{ mt: 1 }}>
+                <TextField
+                  margin="normal"
+                  required
+                  fullWidth
+                  id="email"
+                  label="Email"
+                  name="email"
+                  autoComplete="email"
+                  autoFocus
+                  value={formData.email}
+                  onChange={handleChange}
+                />
+                <TextField
+                  margin="normal"
+                  required
+                  fullWidth
+                  name="password"
+                  label="Password"
+                  type="password"
+                  id="password"
+                  autoComplete="current-password"
+                  value={formData.password}
+                  onChange={handleChange}
+                />
+                <Button
+                  type="submit"
+                  fullWidth
+                  variant="contained"
+                  sx={{ mt: 3, mb: 2 }}
+                  disabled={loading}
+                >
+                  {loading ? 'Signing in...' : 'Sign In'}
+                </Button>
+                <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  <Link component={RouterLink} to="/reset-password" variant="body2">
+                    Forgot password?
+                  </Link>
+                  <Link component={RouterLink} to="/register" variant="body2">
+                    Don't have an account? Sign up
+                  </Link>
+                </Box>
+                <GoogleSignInButton onSuccess={handleGoogleSuccess} />
+                <IbercivisSignInButton />
               </Box>
-              <GoogleSignInButton onSuccess={handleGoogleSuccess} />
+            ) : (
               <IbercivisSignInButton />
-            </Box>
+            )}
           </Paper>
         </Stack>
       </Stack>

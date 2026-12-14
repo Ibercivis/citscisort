@@ -12,6 +12,8 @@ import {
   CssBaseline,
 } from '@mui/material';
 import passwordResetService from '../services/passwordResetService';
+import { useIbercivisAccountOnly } from '../services/signInOptionsService';
+import NoPasswordsHere from '../components/NoPasswordsHere';
 
 const ConfirmPasswordReset = () => {
   const { uid, token } = useParams();
@@ -23,6 +25,7 @@ const ConfirmPasswordReset = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
+  const ibercivisAccountOnly = useIbercivisAccountOnly();
 
   const handleChange = (e) => {
     setFormData({
@@ -127,9 +130,11 @@ const ConfirmPasswordReset = () => {
             <Typography variant="h6" sx={{ mb: 4, opacity: 0.8 }}>
               Classifying Citizen Science Research
             </Typography>
-            <Typography variant="body1" sx={{ mb: 2 }}>
-              Enter your new password below. Make sure it's secure and memorable.
-            </Typography>
+            {ibercivisAccountOnly === false && (
+              <Typography variant="body1" sx={{ mb: 2 }}>
+                Enter your new password below. Make sure it's secure and memorable.
+              </Typography>
+            )}
           </Box>
 
           {/* Right Side - Confirm Password Reset Form */}
@@ -147,7 +152,9 @@ const ConfirmPasswordReset = () => {
               Set New Password
             </Typography>
 
-            {success ? (
+            {ibercivisAccountOnly !== false ? (
+              <NoPasswordsHere answered={ibercivisAccountOnly !== null} />
+            ) : success ? (
               <>
                 <Alert severity="success" sx={{ mb: 2 }}>
                   Password reset successful! Redirecting to login...
