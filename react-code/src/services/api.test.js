@@ -20,6 +20,7 @@ afterEach(() => {
 })
 
 beforeEach(() => {
+  localStorage.clear()
   answer = { status: 200, data: {} }
 
   api.defaults.adapter = async (config) => {
@@ -66,6 +67,17 @@ describe('a request the API answers', () => {
     answer = { status: 500, data: { detail: 'Server error.' } }
 
     await expect(api.get('/api/profiles/me/')).rejects.toThrow('answered 500')
+
+    expect(localStorage.getItem('token')).toBe('the-api-token')
+    expect(localStorage.getItem('user')).toBe(JSON.stringify({ pk: 1 }))
+    expect(window.location.href).toBe('http://localhost:3020/classify')
+  })
+
+  it('with 403 for the legal terms while signed in keeps the token and stays on the page', async () => {
+    signedIn()
+    answer = { status: 403, data: { code: 'legal_acceptance_required' } }
+
+    await expect(api.get('/api/profiles/me/')).rejects.toThrow('answered 403')
 
     expect(localStorage.getItem('token')).toBe('the-api-token')
     expect(localStorage.getItem('user')).toBe(JSON.stringify({ pk: 1 }))
