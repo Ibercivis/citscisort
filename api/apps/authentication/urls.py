@@ -1,5 +1,5 @@
 from django.urls import path
-from .ibercivis_account import IbercivisAccountLoginView
+from .ibercivis_account import AcceptIbercivisLinkView, IbercivisAccountLoginView
 from .views import (
     DeleteAccountView, GoogleLoginView, LegalStatusView, AcceptLegalView,
     CSRFTokenView,
@@ -14,5 +14,6 @@ urlpatterns = [
     # Answers 404 where the Ibercivis sign-in service has not been configured,
     # which the view decides per request. Deciding it here instead would read
     # the setting once at import and bake the answer into the URL map.
+    path('ibercivis/link/', AcceptIbercivisLinkView.as_view(), name='ibercivis-link'),
     path('ibercivis/', IbercivisAccountLoginView.as_view(), name='ibercivis-login'),
 ]

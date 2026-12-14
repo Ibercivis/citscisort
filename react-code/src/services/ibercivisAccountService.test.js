@@ -149,6 +149,25 @@ describe('coming back with a code', () => {
     })
   })
 
+  it('waits for acceptance before keeping a token or requesting the profile', async () => {
+    const kept = await start()
+    const offer = { link_ticket: 'one-use', email: 'arrival@example.invalid' }
+    api.post.mockResolvedValueOnce({ data: offer, status: 202 })
+
+    const pending = await service.completeSignIn(`?code=a-code&state=${kept.state}`)
+
+    expect(pending).toEqual(offer)
+    expect(localStorage.length).toBe(0)
+    expect(api.get).not.toHaveBeenCalled()
+
+    const { user } = await service.acceptLink(pending.link_ticket)
+    expect(api.post).toHaveBeenLastCalledWith('/api/auth/ibercivis/link/', {
+      link_ticket: 'one-use', accept: true,
+    })
+    expect(user.email).toBe(offer.email)
+    expect(localStorage.getItem('token')).toBe('the-api-token')
+  })
+
   it('keeps the token the API answers with', async () => {
     const kept = await start()
 

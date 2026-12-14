@@ -4,7 +4,7 @@ import api from './api';
 /**
  * Signing in with an Ibercivis account.
  *
- * Two steps, and the browser never holds anything worth stealing in either.
+ * An offer to link stays in memory until the person accepts or leaves.
  *
  * 1. `startSignIn()` sends the person to the Ibercivis sign-in service with a
  *    PKCE challenge, a `state` and a `nonce`. The verifier, the state and the
@@ -162,6 +162,18 @@ export async function completeSignIn(search) {
     code_verifier: kept.verifier,
     nonce: kept.nonce,
   });
+  if (data.link_ticket) return data;
+  return finishSignIn(data);
+}
+
+export async function acceptLink(ticket) {
+  const { data } = await api.post('/api/auth/ibercivis/link/', {
+    link_ticket: ticket, accept: true,
+  });
+  return finishSignIn(data);
+}
+
+async function finishSignIn(data) {
   localStorage.setItem('token', data.key);
 
   const { data: account } = await api.get('/api/auth/user/');

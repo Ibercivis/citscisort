@@ -209,16 +209,22 @@ be exactly true. It refuses a state that should not arise — but if the service
 ever hands out an unconfirmed address, those people cannot sign in here at all
 rather than being asked to confirm.
 
-### What an account created this way is
+### Signing in to an existing account
 
-A new, separate account: `SocialAccount(provider='ibercivis', uid=<the
-identifier the service sends>)` on a fresh row with no usable password, and
-three claims kept out of the ID token. It is **not** joined to an account that
-already exists here, and an address this project already has an account for is
-refused — the sentence beside the button says so before anybody presses it.
+Set `IBERCIVIS_ACCOUNT_LINKING=True` in the local stack's `.env` and recreate
+the API after applying the migrations. Leave it off until the coordinated
+change to sign-in outside local testing. Turning it off blocks new links. Accounts already
+linked can still sign in through Ibercivis.
 
-A first arrival meets the Terms and Privacy step like any other new account,
-and gets through it at `/api/auth/legal-status/` and `/api/auth/accept-legal/`.
+Try an address confirmed here and at Ibercivis. Declining leaves the account
+untouched. Accepting keeps its classifications and email preferences.
+`IbercivisLinkAcceptance` records the versions shown at that moment even if
+the profile later accepts newer ones. The wording awaits the agreed template.
+
+### Signing in at a new address
+
+An unused address gets a new account without a password. It meets the usual
+Terms and Privacy step at `/api/auth/legal-status/` and `/api/auth/accept-legal/`.
 
 **The username comes out as `_<8 hex>`.** This project generates usernames from
 `txts[0]` of allauth's candidate list, which is the first name, and the service

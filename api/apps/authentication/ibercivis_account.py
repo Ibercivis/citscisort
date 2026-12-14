@@ -36,7 +36,6 @@ from urllib.parse import urlencode
 
 import jwt
 import requests
-from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client, OAuth2Error
 from allauth.socialaccount.providers.openid_connect.views import OpenIDConnectAdapter
@@ -44,22 +43,18 @@ from dj_rest_auth.registration.serializers import SocialLoginSerializer
 from dj_rest_auth.registration.views import SocialLoginView
 from dj_rest_auth.views import LogoutView
 from django.conf import settings
-from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.http import Http404
 from rest_framework import serializers
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
 
+from .account_link import AcceptLinkSerializer, LinkRequired, UNAVAILABLE, existing_account
 from .models import IbercivisIdToken
+from .tokens import ExpiringTokenAuthentication
 
 logger = logging.getLogger(__name__)
-
-#: What an arrival is told when the address is taken. The React app says it
-#: before they choose, which is where it is useful; this is the backstop.
-ADDRESS_ALREADY_HAS_AN_ACCOUNT = (
-    'This email address already has an account here. Sign in with your email and '
-    'password instead — an Ibercivis account cannot be used to reach it.'
-)
 
 #: Everything this project keeps out of the ID token. `sub` is the account's
 #: permanent identifier at the service and the only thing this project keys on;
@@ -141,7 +136,7 @@ def verify_id_token(id_token, *, jwks_uri, issuer, audience, nonce):
     # not confirmed must not become one. The service verifies an address before
     # it lets anybody finish signing in, so this refuses a state that should
     # not arise rather than an ordinary person.
-    if claims.get('email_verified') is not True:
+    if claims.get('email_verified') is not True or not claims.get('email'):
         raise OAuth2Error('The Ibercivis sign-in service did not confirm this address')
 
     return claims
@@ -197,6 +192,7 @@ class IbercivisAccountAdapter(OpenIDConnectAdapter):
         # Kept whole for signing out, once the view below has an API token to
         # keep it against. The account itself gets only `KEPT_CLAIMS`.
         request.ibercivis_id_token = id_token
+        request.ibercivis_expiry = int(claims['exp'])
         kept = {claim: claims[claim] for claim in KEPT_CLAIMS if claim in claims}
         return self.get_provider().sociallogin_from_response(request, kept)
 
@@ -217,39 +213,20 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
     nonce = serializers.CharField(write_only=True)
 
     def get_social_login(self, adapter, app, token, response):
-        """Refuse an address this project already has an account for.
-
-        allauth would refuse it too, and it is the right answer — but it
-        refuses it by mailing the address and redirecting to its own sign-up
-        page, and this project includes none of allauth's pages, so that path
-        reverses a URL name that does not exist and the request becomes a 500.
-        Refusing here answers 400 and sends no mail.
-
-        It is **not** a lookup by address: nothing is connected, the arrival
-        gets no account at all, and whoever owns the existing one keeps
-        reaching it exactly as before.
-        """
         login = super().get_social_login(adapter, app, token, response)
-
-        already_known = SocialAccount.objects.filter(
-            provider=settings.IBERCIVIS_ACCOUNT_PROVIDER_ID,
-            uid=login.account.uid,
-        ).exists()
-        if already_known:
+        known = SocialAccount.objects.select_related('user').filter(
+            provider=settings.IBERCIVIS_ACCOUNT_PROVIDER_ID, uid=login.account.uid,
+        ).first()
+        if known:
+            if not known.user.is_active:
+                raise serializers.ValidationError('This account is inactive.')
             return login
 
-        # Both tables, because they can disagree: allauth keeps uniqueness on
-        # its own and rows made outside it only ever reach `auth_user.email`.
-        # Case-insensitively, which refuses more than this project's own
-        # sign-in would match — the safe direction for a refusal.
-        for address in (a.email for a in login.email_addresses if a.email):
-            taken = (
-                EmailAddress.objects.filter(email__iexact=address).exists()
-                or get_user_model().objects.filter(email__iexact=address).exists()
-            )
-            if taken:
-                raise serializers.ValidationError(ADDRESS_ALREADY_HAS_AN_ACCOUNT)
-
+        claims = login.account.extra_data
+        user = existing_account(claims['email'])
+        if user:
+            request = self._get_request()
+            raise LinkRequired(user, claims, request.ibercivis_id_token, request.ibercivis_expiry)
         return login
 
     def validate(self, attrs):
@@ -282,13 +259,14 @@ class IbercivisAccountLoginView(SocialLoginView):
 
     Response: `{"key": "..."}`, the same as `POST /api/auth/login/`.
 
-    An address this project already holds is **refused**; see
-    `ADDRESS_ALREADY_HAS_AN_ACCOUNT` above.
+    A confirmed existing account can receive a 202 offer to link instead.
     """
     adapter_class = IbercivisAccountAdapter
     client_class = VerifierForwardingClient
     serializer_class = IbercivisAccountLoginSerializer
     permission_classes = [AllowAny]
+    # An existing token must not record daily activity before a decision.
+    authentication_classes = [ExpiringTokenAuthentication, SessionAuthentication]
 
     def post(self, request, *args, **kwargs):
         # Nothing to sign in to until somebody has configured the service, and
@@ -296,7 +274,10 @@ class IbercivisAccountLoginView(SocialLoginView):
         # This branch is deployable before the credentials exist.
         if not settings.IBERCIVIS_ACCOUNT_ISSUER:
             raise Http404('Signing in with an Ibercivis account is not configured')
-        return super().post(request, *args, **kwargs)
+        try:
+            return super().post(request, *args, **kwargs)
+        except LinkRequired as pending:
+            return Response(pending.offer, status=202, headers={'Cache-Control': 'no-store'})
 
     def login(self):
         super().login()
@@ -314,6 +295,19 @@ class IbercivisAccountLoginView(SocialLoginView):
         # own environment — and it has to be the same string the browser put in
         # the authorization request, because the service compares them.
         return settings.IBERCIVIS_ACCOUNT_REDIRECT_URI
+
+
+class AcceptIbercivisLinkView(IbercivisAccountLoginView):
+    """Issue the usual API token only after the link and acceptance succeed."""
+    serializer_class = AcceptLinkSerializer
+
+    def post(self, request, *args, **kwargs):
+        try:
+            with transaction.atomic():
+                return super().post(request, *args, **kwargs)
+        except IntegrityError as error:
+            # A concurrent sign-in may have claimed this subject.
+            raise serializers.ValidationError(UNAVAILABLE) from error
 
 
 #: How long a sign-out waits for the service's discovery document, in seconds.
