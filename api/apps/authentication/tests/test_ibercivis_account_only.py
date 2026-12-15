@@ -243,13 +243,13 @@ class StaffAtTheAdmin(TestCase):
             {'username': self.staff.username, 'password': PASSWORD, 'next': '/admin/'},
         )
 
-    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True, FRONTEND_URL='https://app.example.org')
     def test_the_password_form_is_refused_and_points_at_the_web_sign_in(self):
         page = self.client.get('/admin/login/?next=/admin/')
         response = self.password_form()
 
         self.assertEqual(page.status_code, 403)
-        self.assertContains(page, 'http://localhost:3000/login', status_code=403)
+        self.assertContains(page, 'https://app.example.org/login', status_code=403)
         self.assertNotContains(page, 'type="password"', status_code=403)
         self.assertEqual(response.status_code, 403)
         self.assertNotIn(SESSION_KEY, self.client.session)
