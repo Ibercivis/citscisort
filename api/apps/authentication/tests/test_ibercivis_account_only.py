@@ -333,7 +333,12 @@ def needs_an_account(name, view):
 class TheInventory(TestCase):
     """Every route reachable without an account is either closed by the
     setting or listed above as no way in. A route added later that is neither
-    fails here until somebody decides which it is."""
+    fails here until somebody decides which it is.
+
+    It reads a view's `permission_classes`, so an action that sets its own
+    permissions, or gets them from `get_permissions()`, is judged by its view.
+    What this guards against is a new way in, such as one a library upgrade
+    adds, and those arrive as views of their own."""
 
     def test_every_route_without_an_account_is_closed_or_named(self):
         undecided = sorted(
