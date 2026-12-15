@@ -261,21 +261,21 @@ class StaffAtTheAdmin(TestCase):
         self.assertRedirects(response, '/admin/', fetch_redirect_response=False)
         self.assertEqual(self.client.get('/admin/').status_code, 200)
 
+    def linked_on_arrival(self, email, **token):
+        with service.signing_in(email=email, **token):
+            offer = self.client.post(SIGN_IN, arrival(), content_type='application/json')
+        self.assertEqual(offer.status_code, 202, offer.content)
+        linked = self.client.post(
+            '/api/auth/ibercivis/link/',
+            {'link_ticket': offer.json()['link_ticket'], 'accept': True},
+            content_type='application/json',
+        )
+        self.assertEqual(linked.status_code, 200, linked.content)
+        self.assertIn(SESSION_KEY, self.client.session)
+
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
     def test_a_staff_member_linked_on_arrival_reaches_the_admin(self):
-        with service.signing_in(email='staff@example.invalid'):
-            offer = self.client.post(
-                SIGN_IN, arrival(),
-                content_type='application/json',
-            )
-        self.assertEqual(offer.status_code, 202, offer.content)
-        with service.signing_in(email='staff@example.invalid'):
-            linked = self.client.post(
-                '/api/auth/ibercivis/link/',
-                {'link_ticket': offer.json()['link_ticket'], 'accept': True},
-                content_type='application/json',
-            )
-        self.assertEqual(linked.status_code, 200, linked.content)
+        self.linked_on_arrival('staff@example.invalid')
 
         admin = self.client.get('/admin/')
 
@@ -285,18 +285,9 @@ class StaffAtTheAdmin(TestCase):
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
     def test_somebody_who_is_not_staff_does_not(self):
         a_person('classifier@example.invalid')
-        with service.signing_in(
-            email='classifier@example.invalid', subject='9f1b0c7e-0000-4000-8000-000000000009',
-        ):
-            offer = self.client.post(
-                SIGN_IN, arrival(),
-                content_type='application/json',
-            )
-            self.client.post(
-                '/api/auth/ibercivis/link/',
-                {'link_ticket': offer.json()['link_ticket'], 'accept': True},
-                content_type='application/json',
-            )
+        self.linked_on_arrival(
+            'classifier@example.invalid', subject='9f1b0c7e-0000-4000-8000-000000000009',
+        )
 
         self.assertEqual(self.client.get('/admin/').status_code, 302)
 
