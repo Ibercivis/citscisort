@@ -42,7 +42,7 @@ const IbercivisSignInButton = ({ label = 'Sign in with Ibercivis' }) => {
           </Typography>
         ) : (
           <Typography variant="caption" color="text.secondary">
-            Already have an account? Use its email address, and you’ll be asked to link it
+            Already have an account? Use its confirmed address, and you’ll be asked to link it
             and keep your classifications. A new address creates a separate account without
             your earlier classifications.
           </Typography>
