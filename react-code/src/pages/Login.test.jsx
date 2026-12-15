@@ -14,8 +14,9 @@ vi.mock('../context/AuthContext', () => ({
 vi.mock('../components/GoogleSignInButton', () => ({
   default: () => <button type="button">Sign in with Google</button>,
 }))
+const mockService = { configured: true }
 vi.mock('../services/ibercivisAccountService', () => ({
-  isConfigured: () => true,
+  isConfigured: () => mockService.configured,
   startSignIn: vi.fn(),
 }))
 // `null` until the API has answered.
@@ -26,6 +27,7 @@ vi.mock('../services/signInOptionsService', () => ({
 
 beforeEach(() => {
   mockOptions.ibercivisAccountOnly = false
+  mockService.configured = true
 })
 
 const page = async () => {
@@ -102,6 +104,14 @@ describe('the sign-in page when only an Ibercivis account signs in', () => {
     expect(
       screen.getByRole('button', { name: /sign in with ibercivis/i }),
     ).toBeInTheDocument()
+  })
+
+  it('says signing in is unavailable when this build cannot offer it', async () => {
+    mockService.configured = false
+
+    await page()
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/not available/i)
   })
 })
 
