@@ -318,15 +318,24 @@ def every_route(resolver=None, prefix='', namespace=''):
         else:
             route = prefix + str(pattern.pattern)
             name = namespace + (pattern.name or route)
-            yield name, getattr(pattern.callback, 'cls', None)
+            yield name, permissions_of(pattern.callback)
 
 
-def needs_an_account(name, view):
+def permissions_of(callback):
+    """What DRF checks on this route: an `@action`'s own permissions, which the
+    router passes in `initkwargs`, ahead of its view's."""
+    view = getattr(callback, 'cls', None)
+    if view is None:
+        return None
+    return callback.initkwargs.get('permission_classes', view.permission_classes)
+
+
+def needs_an_account(name, permissions):
     if name.startswith(NEEDS_STAFF):
         return name != 'admin:login'
-    return view is not None and any(
+    return permissions is not None and any(
         issubclass(permission, (IsAuthenticated, IsAdminUser))
-        for permission in view.permission_classes
+        for permission in permissions
     )
 
 
@@ -335,15 +344,13 @@ class TheInventory(TestCase):
     setting or listed above as no way in. A route added later that is neither
     fails here until somebody decides which it is.
 
-    It reads a view's `permission_classes`, so an action that sets its own
-    permissions, or gets them from `get_permissions()`, is judged by its view.
-    What this guards against is a new way in, such as one a library upgrade
-    adds, and those arrive as views of their own."""
+    A view that picks its permissions in `get_permissions()` is judged by its
+    `permission_classes`."""
 
     def test_every_route_without_an_account_is_closed_or_named(self):
         undecided = sorted(
-            name for name, view in every_route()
-            if not needs_an_account(name, view)
+            name for name, permissions in every_route()
+            if not needs_an_account(name, permissions)
             and name not in CLOSED and name not in OPEN_WITHOUT_AN_ACCOUNT
         )
 
@@ -353,7 +360,7 @@ class TheInventory(TestCase):
         """So that a route renamed by a library upgrade is noticed, rather
         than its old name sitting in the list protecting nothing."""
 
-        names = {name for name, _view in every_route()}
+        names = {name for name, _permissions in every_route()}
 
         self.assertEqual(sorted(CLOSED - names), [])
         self.assertEqual(sorted(set(OPEN_WITHOUT_AN_ACCOUNT) - names), [])
