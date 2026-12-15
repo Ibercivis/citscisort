@@ -26,9 +26,10 @@ import { isConfigured } from '../services/ibercivisAccountService';
  * page both point at it — and somebody who lands here needs to be told where
  * to go rather than shown a 404.
  *
- * What has not changed: everybody who already has an account on CitSciSort
- * keeps signing in exactly as before, with their email and password or with
- * Google, and nothing about that has an end date.
+ * Everybody who already has an account on CitSciSort keeps signing in with
+ * their email and password or with Google until the API's
+ * `IBERCIVIS_ACCOUNT_ONLY` is turned on; the sign-in page then offers only an
+ * Ibercivis account, which links to the account they already have.
  *
  * The page reads `isConfigured()` for the same reason the button does. Where
  * the Ibercivis sign-in is not switched on there is nothing to send anybody

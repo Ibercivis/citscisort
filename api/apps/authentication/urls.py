@@ -1,4 +1,5 @@
 from django.urls import path
+from .ibercivis_account_only import SignInOptionsView
 from .ibercivis_account import AcceptIbercivisLinkView, IbercivisAccountLoginView
 from .views import (
     DeleteAccountView, GoogleLoginView, LegalStatusView, AcceptLegalView,
@@ -7,6 +8,7 @@ from .views import (
 
 urlpatterns = [
     path('csrf/', CSRFTokenView.as_view(), name='csrf-token'),
+    path('sign-in-options/', SignInOptionsView.as_view(), name='sign-in-options'),
     path('delete-account/', DeleteAccountView.as_view(), name='delete-account'),
     path('google/', GoogleLoginView.as_view(), name='google-login'),
     path('legal-status/', LegalStatusView.as_view(), name='legal-status'),

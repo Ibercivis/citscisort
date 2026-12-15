@@ -24,13 +24,19 @@ SIGN_IN_AS_USUAL = (
 )
 
 
+def linking_is_on():
+    """`IBERCIVIS_ACCOUNT_ONLY` turns linking on: with every other way in
+    closed, an account that could not be linked could not be reached at all."""
+    return settings.IBERCIVIS_ACCOUNT_LINKING or settings.IBERCIVIS_ACCOUNT_ONLY
+
+
 def existing_account(email):
     """Both tables must agree on one active owner, even across case variants."""
     users = list(get_user_model().objects.filter(email__iexact=email)[:2])
     addresses = EmailAddress.objects.filter(email__iexact=email)
     if not users and not addresses.exists():
         return None
-    if not settings.IBERCIVIS_ACCOUNT_LINKING:
+    if not linking_is_on():
         raise ValidationError(SIGN_IN_AS_USUAL)
     if len(users) != 1:
         raise ValidationError(UNAVAILABLE)
@@ -80,7 +86,7 @@ class AcceptLinkSerializer(serializers.Serializer):
     accept = serializers.BooleanField(write_only=True)
 
     def validate(self, attrs):
-        if not attrs['accept'] or not settings.IBERCIVIS_ACCOUNT_LINKING:
+        if not attrs['accept'] or not linking_is_on():
             raise ValidationError(UNAVAILABLE)
         try:
             pending = json.loads(ticket_cipher().decrypt(attrs['link_ticket'].encode(), ttl=300))

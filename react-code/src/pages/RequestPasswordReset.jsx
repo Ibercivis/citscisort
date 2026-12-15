@@ -12,12 +12,15 @@ import {
   CssBaseline,
 } from '@mui/material';
 import passwordResetService from '../services/passwordResetService';
+import { useIbercivisAccountOnly } from '../services/signInOptionsService';
+import NoPasswordsHere from '../components/NoPasswordsHere';
 
 const RequestPasswordReset = () => {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
+  const ibercivisAccountOnly = useIbercivisAccountOnly();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -94,9 +97,11 @@ const RequestPasswordReset = () => {
             <Typography variant="h6" sx={{ mb: 4, opacity: 0.8 }}>
               Classifying Citizen Science Research
             </Typography>
-            <Typography variant="body1" sx={{ mb: 2 }}>
-              Enter your email address and we'll send you a link to reset your password.
-            </Typography>
+            {ibercivisAccountOnly === false && (
+              <Typography variant="body1" sx={{ mb: 2 }}>
+                Enter your email address and we'll send you a link to reset your password.
+              </Typography>
+            )}
           </Box>
 
           {/* Right Side - Reset Password Form */}
@@ -114,7 +119,9 @@ const RequestPasswordReset = () => {
               Reset Password
             </Typography>
 
-            {success ? (
+            {ibercivisAccountOnly !== false ? (
+              <NoPasswordsHere answered={ibercivisAccountOnly !== null} />
+            ) : success ? (
               <>
                 <Alert severity="success" sx={{ mb: 2 }}>
                   Password reset email sent! Please check your inbox and follow the instructions.

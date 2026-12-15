@@ -588,11 +588,9 @@ class WhatTheIntegrationDidNotChange(TestCase):
         self.assertEqual(Token.objects.get(key=response.json()['key']).user, person)
 
     def test_the_registration_endpoint_still_answers(self):
-        """Closing the API's registration is a decision for whoever maintains
-        this project, and this branch does not take it: the **web** sign-up is
-        what closed. This case is here so that closing the endpoint later is a
-        deliberate change with a failing test beside it, rather than a silent
-        one."""
+        """The endpoint closes only with `IBERCIVIS_ACCOUNT_ONLY` on
+        (`test_ibercivis_account_only.py`); with the settings as shipped, only
+        the **web** sign-up is closed."""
         response = self.client.post(
             '/api/auth/registration/',
             {

@@ -18,6 +18,9 @@ async function button({ configured = true } = {}) {
     isConfigured: () => configured,
     startSignIn,
   }))
+  vi.doMock('../services/signInOptionsService', () => ({
+    useIbercivisAccountOnly: () => false,
+  }))
   const { default: IbercivisSignInButton } = await import('./IbercivisSignInButton')
   return render(<IbercivisSignInButton />)
 }
