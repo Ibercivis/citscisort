@@ -108,25 +108,24 @@ sign-in is clicked through from here with the service up there. The half of it
 that is this project's code — the token verification and its refusals — needs
 no service at all: the test suite covers it with nothing running.
 
-To point this stack at the service, in a `.env` beside
-`docker-compose.local.yml`:
+To point this stack at the service, lay `docker-compose.ibercivis.yml` over
+it. It sets the four values the API needs and trusts the service's
+certificate, which is the part below that is not obvious:
 
 ```sh
-IBERCIVIS_ACCOUNT_ISSUER=https://broker.localtest.me:8443/realms/citsci
-IBERCIVIS_ACCOUNT_CLIENT_ID=citscisort
-IBERCIVIS_ACCOUNT_CLIENT_SECRET=citscisort-development-secret
-IBERCIVIS_ACCOUNT_REDIRECT_URI=http://localhost:3020/auth/ibercivis/callback
+IBERCIVIS_SIGN_IN_CA=/path/to/citsci-federation/proxy/data/ca \
+  docker compose -f docker-compose.local.yml -f docker-compose.ibercivis.yml up -d
 ```
 
-and in `react-code/.env`:
+Every `docker compose` command for this stack then names both files, in that
+order. And in `react-code/.env`:
 
 ```sh
 VITE_IBERCIVIS_ACCOUNT_ISSUER=https://broker.localtest.me:8443/realms/citsci
 VITE_IBERCIVIS_ACCOUNT_CLIENT_ID=citscisort
 ```
 
-Restart the API container, restart the dev server, and the button appears on
-`/login` and `/register`.
+Restart the dev server, and the button appears on `/login` and `/register`.
 
 **The callback page is named in three places** — here, the service's own
 registration, and the browser. They have to agree, and the browser's default is
@@ -160,39 +159,17 @@ why.
 
 **The service's certificate is signed by a local authority** that the
 container does not trust. `pnpm broker:up` writes that authority, after the
-public ones, to `proxy/data/ca/bundle.crt` in the service's repository. Mount
-it and name it twice, in a `docker-compose.override.yml` beside the compose
-file. That file is not in this repository:
-
-```yaml
-x-sign-in-service-authority: &authority
-  SSL_CERT_FILE: /sign-in-service-ca/bundle.crt
-  REQUESTS_CA_BUNDLE: /sign-in-service-ca/bundle.crt
-services:
-  api:
-    environment: *authority
-    volumes:
-      - /path/to/citsci-federation/proxy/data/ca:/sign-in-service-ca:ro
-  worker:
-    environment: *authority
-    volumes:
-      - /path/to/citsci-federation/proxy/data/ca:/sign-in-service-ca:ro
-```
+public ones, to `proxy/data/ca/bundle.crt` in the service's repository, and
+`IBERCIVIS_SIGN_IN_CA` above names that folder. The overlay mounts it on the
+API and the worker and names it twice, as `REQUESTS_CA_BUNDLE` and
+`SSL_CERT_FILE`.
 
 Both variables are needed. allauth calls the service through `requests`, which
 reads `REQUESTS_CA_BUNDLE`. The key fetch in `verify_id_token` goes through
 Python's own `ssl`, which reads `SSL_CERT_FILE`. With either one missing, the
-sign-in fails with a certificate error. Name `bundle.crt`, not the `root.crt`
-beside it: the bundle carries the public authorities too, so every other HTTPS
-call the API makes, Google sign-in among them, still verifies.
-
-**Name the override on the command line, after the compose file.** Docker
-Compose reads an override file by itself only when no `-f` is given, and every
-command here gives one:
-
-```sh
-docker compose -f docker-compose.local.yml -f docker-compose.override.yml up -d
-```
+sign-in fails with a certificate error. The overlay names `bundle.crt`, not the
+`root.crt` beside it: the bundle carries the public authorities too, so every
+other HTTPS call the API makes, Google sign-in among them, still verifies.
 
 The browser has to trust that authority too. The service's own documentation
 says how.
@@ -285,6 +262,30 @@ project actually imports, at the versions `requirements.txt` already pins.
 container, and nothing here imports it. `check-core-requirements.sh` compares
 the two lists and both CI and the image build run it first, so the short list
 cannot drift from the long one.
+
+## The Ibercivis sign-in checks
+
+Ibercivis publishes a set of browser checks that every project offering its
+sign-in passes, from
+[`Ibercivis/citsci-federation`](https://github.com/Ibercivis/citsci-federation),
+whose ADR-0031 says what they are. They sign in through the Ibercivis button
+and arrive as the same person in another application. They sign out of both,
+and check that an existing account still signs in with its password without
+the service. They run with `IBERCIVIS_ACCOUNT_ONLY` off, so CitSciSort's own
+registration stays open and the descriptor skips the check of the sign-up
+page, which holds only once the setting is on.
+
+`.github/workflows/ibercivis-sign-in.yml` runs them on this branch, as
+`tests.yml` runs the unit tests, pinned at one release
+(`conformance-vX.Y.Z`). The published action starts the sign-in service, then
+`ibercivis-sign-in/start.sh` brings this stack up against it, seeds it and
+serves the web app on 3020. `ibercivis-sign-in/citscisort.ts` tells the
+checks where things are on these pages: where to sign in, what to press, and
+where a person sees their own account. It is the file to change when one of
+those pages changes. `/account` shows the Ibercivis account id, which is how
+the checks tell that both applications met the same person.
+
+A failing run uploads the trace and a screenshot of each failing check.
 
 ## What is blank, and not worth a minute
 
