@@ -12,8 +12,10 @@ const NoPasswordsHere = ({ answered }) => {
   return (
     <>
       <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
-        CitSciSort accounts no longer use a password. Sign in with your Ibercivis
-        account, using the email address of your CitSciSort account.
+        CitSciSort no longer has a sign-in of its own. You now sign in with an
+        Ibercivis account, the same one for every Ibercivis application. Use the
+        email address of your CitSciSort account, and you’ll be asked to link it
+        and keep your classifications.
       </Typography>
       <Box sx={{ textAlign: 'center', mt: 2 }}>
         <Link component={RouterLink} to="/login" variant="body2">
