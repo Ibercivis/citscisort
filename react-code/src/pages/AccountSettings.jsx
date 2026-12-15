@@ -97,7 +97,7 @@ const AccountSettings = () => {
     setEmailPrefError('');
     try {
       const updatedProfile = await profileService.updateProfile({ [field]: checked });
-      setProfile(updatedProfile);
+      setProfile(prev => ({ ...prev, ...updatedProfile }));
     } catch (err) {
       console.error('Error updating email preference:', err);
       setEmailPrefError(
@@ -241,6 +241,21 @@ const AccountSettings = () => {
                         {profile?.email || user?.email}
                       </Typography>
                     </Box>
+                    {profile?.ibercivis_account_id && (
+                      <Box sx={{ mb: 2 }}>
+                        <Typography id="ibercivis-account-label" variant="body2" color="text.secondary">
+                          Ibercivis account
+                        </Typography>
+                        <Typography
+                          aria-labelledby="ibercivis-account-label"
+                          variant="body1"
+                          fontWeight="medium"
+                          sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}
+                        >
+                          {profile.ibercivis_account_id}
+                        </Typography>
+                      </Box>
+                    )}
                     {(profile?.first_name || profile?.last_name) && (
                       <Box sx={{ mb: 2 }}>
                         <Typography variant="body2" color="text.secondary">
