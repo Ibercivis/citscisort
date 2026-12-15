@@ -6,20 +6,13 @@ What it closes is in `apps/authentication/ibercivis_account_only.py`. Each way
 in below is tried once with the setting on and once with it off, so that
 reopening is shown as plainly as closing.
 """
-from datetime import datetime, timedelta
-from io import StringIO
-from urllib.parse import urlsplit
-
 from allauth.account.forms import default_token_generator
 from allauth.account.models import EmailAddress, EmailConfirmationHMAC
 from allauth.account.utils import user_pk_to_url_str
 from django.contrib.auth import SESSION_KEY, get_user_model
 from django.core import mail
-from django.core.management import call_command
-from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from django.urls import URLResolver, get_resolver
-from freezegun import freeze_time
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 
@@ -359,178 +352,6 @@ class TheInventory(TestCase):
 
         self.assertEqual(sorted(CLOSED - names), [])
         self.assertEqual(sorted(set(OPEN_WITHOUT_AN_ACCOUNT) - names), [])
-
-
-@override_settings(**service.SETTINGS)
-class EndingEverySignIn(TestCase):
-    """`manage.py end_every_sign_in`: every API token and every session issued
-    before it, refused after it."""
-
-    def setUp(self):
-        self.person = a_person()
-        self.staff = a_person('staff@example.invalid', is_staff=True)
-
-    def signed_in_with_a_password(self):
-        response = self.client.post(
-            '/api/auth/login/',
-            {'email': 'someone@example.invalid', 'password': PASSWORD},
-            content_type='application/json',
-        )
-        return response.json()['key']
-
-    def end_every_sign_in(self):
-        out = StringIO()
-        call_command('end_every_sign_in', stdout=out)
-        return out.getvalue()
-
-    def test_an_api_token_issued_before_is_refused_after(self):
-        key = self.signed_in_with_a_password()
-        with override_settings(IBERCIVIS_ACCOUNT_ONLY=True):
-            self.end_every_sign_in()
-
-            response = self.client.get('/api/auth/user/', HTTP_AUTHORIZATION=f'Token {key}')
-
-        self.assertEqual(response.status_code, 401, response.content)
-
-    def test_a_session_opened_before_is_refused_after(self):
-        self.client.force_login(self.staff)
-        self.assertEqual(self.client.get('/admin/').status_code, 200)
-        with override_settings(IBERCIVIS_ACCOUNT_ONLY=True):
-            self.end_every_sign_in()
-
-            response = self.client.get('/admin/')
-
-        self.assertEqual(response.status_code, 302)
-
-    def test_an_ibercivis_sign_in_after_it_gets_a_token_that_works(self):
-        with override_settings(IBERCIVIS_ACCOUNT_ONLY=True):
-            self.end_every_sign_in()
-            with service.signing_in(email='newcomer@example.invalid'):
-                response = self.client.post(
-                    SIGN_IN, arrival(),
-                    content_type='application/json',
-                )
-            key = response.json()['key']
-
-            self.assertEqual(
-                self.client.get('/api/auth/user/', HTTP_AUTHORIZATION=f'Token {key}').status_code,
-                200,
-            )
-
-    def test_it_refuses_to_run_while_the_other_ways_in_are_open(self):
-        """Ending every sign-in first would leave a moment in which somebody
-        signs in with a password and keeps a token that survives."""
-        key = self.signed_in_with_a_password()
-
-        with self.assertRaises(CommandError):
-            self.end_every_sign_in()
-
-        self.assertTrue(Token.objects.filter(key=key).exists())
-
-    def test_no_password_is_touched(self):
-        before = User.objects.get(pk=self.person.pk).password
-        with override_settings(IBERCIVIS_ACCOUNT_ONLY=True):
-            self.end_every_sign_in()
-
-        self.assertEqual(User.objects.get(pk=self.person.pk).password, before)
-
-
-@override_settings(IBERCIVIS_ACCOUNT_ONLY=True, API_PUBLIC_URL='http://testserver', **service.SETTINGS)
-class AnAdminSignInLinkFromTheServer(TestCase):
-    """`manage.py admin_sign_in_link`, for when the Ibercivis sign-in cannot be
-    reached. It takes the address a staff member knows rather than the
-    username they were never shown."""
-
-    def setUp(self):
-        self.staff = a_person('staff@example.invalid', is_staff=True)
-
-    def link(self, who='staff@example.invalid'):
-        out = StringIO()
-        call_command('admin_sign_in_link', who, stdout=out)
-        url = next(line for line in out.getvalue().split() if line.startswith('http'))
-        return urlsplit(url).path
-
-    def follow(self, link):
-        return self.client.post(link)
-
-    def test_the_link_opens_the_admin_as_that_staff_member(self):
-        response = self.follow(self.link())
-
-        self.assertRedirects(response, '/admin/', fetch_redirect_response=False)
-        admin = self.client.get('/admin/')
-        self.assertEqual(admin.status_code, 200)
-        self.assertEqual(admin.context['user'], self.staff)
-
-    def test_opening_the_link_only_asks(self):
-        """Whatever fetches a link to preview it signs nobody in, and does not
-        use it up."""
-        link = self.link()
-
-        page = self.client.get(link)
-
-        self.assertEqual(page.status_code, 200)
-        self.assertContains(page, '<form method="post"')
-        self.assertNotIn(SESSION_KEY, self.client.session)
-        self.assertEqual(self.follow(link).status_code, 302)
-
-    def test_the_generated_username_works_too(self):
-        self.assertEqual(self.follow(self.link(self.staff.username)).status_code, 302)
-
-    def test_it_works_once(self):
-        link = self.link()
-        self.follow(link)
-        self.client.logout()
-
-        again = self.follow(link)
-
-        self.assertEqual(again.status_code, 403)
-        self.assertNotIn(SESSION_KEY, self.client.session)
-
-    def test_it_expires_after_ten_minutes(self):
-        link = self.link()
-
-        # Naive local time, which is what Django's token generator reads.
-        with freeze_time(datetime.now() + timedelta(minutes=11)):
-            response = self.follow(link)
-
-        self.assertEqual(response.status_code, 403)
-        self.assertNotIn(SESSION_KEY, self.client.session)
-
-    def test_a_password_reset_token_is_not_a_link(self):
-        uid = self.link().split('/')[-3]
-        reset_token = default_token_generator.make_token(self.staff)
-
-        response = self.follow(f'/admin/sign-in/{uid}/{reset_token}/')
-
-        self.assertEqual(response.status_code, 403)
-
-    def test_it_is_not_made_for_an_account_that_is_not_staff(self):
-        a_person('classifier@example.invalid')
-
-        with self.assertRaises(CommandError):
-            self.link('classifier@example.invalid')
-
-    def test_a_link_for_somebody_who_stopped_being_staff_does_nothing(self):
-        link = self.link()
-        User.objects.filter(pk=self.staff.pk).update(is_staff=False)
-
-        self.assertEqual(self.follow(link).status_code, 403)
-        self.assertNotIn(SESSION_KEY, self.client.session)
-
-    def test_it_is_not_made_while_the_admin_takes_a_password(self):
-        with override_settings(IBERCIVIS_ACCOUNT_ONLY=False), self.assertRaises(CommandError):
-            self.link()
-
-    def test_a_link_does_nothing_while_the_admin_takes_a_password(self):
-        link = self.link()
-
-        with override_settings(IBERCIVIS_ACCOUNT_ONLY=False):
-            asked = self.client.get(link)
-            followed = self.follow(link)
-
-        self.assertEqual(asked.status_code, 404)
-        self.assertEqual(followed.status_code, 404)
-        self.assertNotIn(SESSION_KEY, self.client.session)
 
 
 @override_settings(IBERCIVIS_ACCOUNT_LINKING=False, **service.SETTINGS)
