@@ -18,6 +18,7 @@ import Stats from './pages/Stats';
 import MyStats from './pages/MyStats';
 import MySavedAbstracts from './pages/MySavedAbstracts';
 import MyFollowedDebates from './pages/MyFollowedDebates';
+import AccountSettings from './pages/AccountSettings';
 import ActivityFeed from './pages/ActivityFeed';
 import EmailConfirmation from './pages/EmailConfirmation';
 import VerifyEmail from './pages/VerifyEmail';
@@ -179,6 +180,10 @@ function App() {
                   <Route
                     path="/followed-debates"
                     element={<ProtectedRoute><MyFollowedDebates /></ProtectedRoute>}
+                  />
+                  <Route
+                    path="/account"
+                    element={<ProtectedRoute><AccountSettings /></ProtectedRoute>}
                   />
                   <Route
                     path="/activity"
