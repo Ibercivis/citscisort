@@ -283,6 +283,9 @@ class StaffAtTheAdmin(TestCase):
         )
 
         self.assertEqual(self.client.get('/admin/').status_code, 302)
+        self.assertContains(
+            self.client.get('/admin/login/'), 'no access to the admin', status_code=403,
+        )
 
 
 #: Routes a person can reach without an account that stay open with the
