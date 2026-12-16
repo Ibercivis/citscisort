@@ -1,0 +1,39 @@
+# Signing in with an Ibercivis account, against a sign-in service running on
+# this machine. Laid over the local stack, after it:
+#
+#   IBERCIVIS_SIGN_IN_CA=/path/to/the/authority \
+#     docker compose -f docker-compose.local.yml -f docker-compose.ibercivis.yml up -d
+#
+# IBERCIVIS_SIGN_IN_CA is the folder holding the service's certificate
+# authority as `bundle.crt`, after the public authorities. `LOCAL-DEV.md`,
+# "Signing in with an Ibercivis account", says where it comes from and why
+# both variables below name it.
+#
+# Every value here is a development constant, as in the local stack.
+
+x-ibercivis-account: &ibercivis-account
+  IBERCIVIS_ACCOUNT_ISSUER: https://broker.localtest.me:8443/realms/citsci
+  IBERCIVIS_ACCOUNT_CLIENT_ID: citscisort
+  IBERCIVIS_ACCOUNT_CLIENT_SECRET: citscisort-development-secret
+  IBERCIVIS_ACCOUNT_REDIRECT_URI: http://localhost:3020/auth/ibercivis/callback
+  SSL_CERT_FILE: /ibercivis-sign-in-ca/bundle.crt
+  REQUESTS_CA_BUNDLE: /ibercivis-sign-in-ca/bundle.crt
+
+x-ibercivis-sign-in-ca: &ibercivis-sign-in-ca
+  type: bind
+  source: ${IBERCIVIS_SIGN_IN_CA:?the folder holding the sign-in service's bundle.crt}
+  target: /ibercivis-sign-in-ca
+  read_only: true
+  # A folder that is not there yet is refused rather than made empty.
+  bind:
+    create_host_path: false
+
+services:
+  api:
+    environment: *ibercivis-account
+    volumes:
+      - *ibercivis-sign-in-ca
+  worker:
+    environment: *ibercivis-account
+    volumes:
+      - *ibercivis-sign-in-ca

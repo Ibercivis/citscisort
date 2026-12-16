@@ -1,3 +1,4 @@
+from allauth.socialaccount.models import SocialAccount
 from rest_framework import viewsets, status, views
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -218,7 +219,16 @@ class UserProfileViewSet(viewsets.ReadOnlyModelViewSet):
         """Get current user's profile"""
         profile, created = UserProfile.objects.get_or_create(user=request.user)
         serializer = self.get_serializer(profile)
-        return Response(serializer.data)
+        # The Ibercivis account this one signs in with, for its owner alone:
+        # here and not in the serializer, which staff also read other
+        # people's profiles through.
+        ibercivis_account = SocialAccount.objects.filter(
+            user=request.user, provider=settings.IBERCIVIS_ACCOUNT_PROVIDER_ID,
+        ).first()
+        return Response({
+            **serializer.data,
+            'ibercivis_account_id': ibercivis_account.uid if ibercivis_account else None,
+        })
     
     @action(detail=False, methods=['get'])
     def stats(self, request):
