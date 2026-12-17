@@ -26,8 +26,10 @@ SIGN_IN_AS_USUAL = (
 
 def linking_is_on():
     """`IBERCIVIS_ACCOUNT_ONLY` turns linking on: with every other way in
-    closed, an account that could not be linked could not be reached at all."""
-    return settings.IBERCIVIS_ACCOUNT_LINKING or settings.IBERCIVIS_ACCOUNT_ONLY
+    closed, an account that could not be linked could not be reached at all.
+    With the setting off, linking is off too, and the account signs in with
+    its password or Google as before."""
+    return settings.IBERCIVIS_ACCOUNT_ONLY
 
 
 def existing_account(email):

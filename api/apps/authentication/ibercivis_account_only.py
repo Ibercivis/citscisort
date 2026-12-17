@@ -13,7 +13,8 @@ closed nor listed as harmless.
 What stays open:
 
 - `POST /api/auth/ibercivis/` and its link step, the way in that remains.
-  Linking is on whenever the setting is (`account_link.linking_is_on`).
+  Linking is on when the setting is on, and only then
+  (`account_link.linking_is_on`).
 - Everything that needs a signed-in account already, staff screens and the
   admin included: staff reach the admin by signing in with their Ibercivis
   account in the web app, which leaves a session the admin accepts.
