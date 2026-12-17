@@ -45,3 +45,42 @@ describe('asking the API which ways in are open', () => {
     expect(get).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('asking the API where a person changes their address', () => {
+  it('reads the page of the Ibercivis account', async () => {
+    get.mockResolvedValue({
+      data: {
+        ibercivis_account_only: true,
+        account_console_url: 'https://accounts.example.invalid/realms/citsci/account',
+      },
+    })
+    const { fetchAccountConsoleUrl } = await service()
+
+    expect(await fetchAccountConsoleUrl())
+      .toBe('https://accounts.example.invalid/realms/citsci/account')
+  })
+
+  it('has none while CitSciSort still changes the address itself', async () => {
+    get.mockResolvedValue({ data: { ibercivis_account_only: false } })
+    const { fetchAccountConsoleUrl } = await service()
+
+    expect(await fetchAccountConsoleUrl()).toBeNull()
+  })
+
+  it('has none when the API cannot be asked', async () => {
+    get.mockRejectedValue(new Error('Network Error'))
+    const { fetchAccountConsoleUrl } = await service()
+
+    expect(await fetchAccountConsoleUrl()).toBeNull()
+  })
+
+  it('shares one request with the question about the ways in', async () => {
+    get.mockResolvedValue({ data: { ibercivis_account_only: true, account_console_url: 'https://a.invalid/account' } })
+    const { fetchAccountConsoleUrl, fetchIbercivisAccountOnly } = await service()
+
+    await fetchIbercivisAccountOnly()
+    await fetchAccountConsoleUrl()
+
+    expect(get).toHaveBeenCalledTimes(1)
+  })
+})
