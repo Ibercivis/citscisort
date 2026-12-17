@@ -378,7 +378,16 @@ class TheWebAppAsksWhichFormsToShow(TestCase):
         response = self.client.get('/api/auth/sign-in-options/')
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {'ibercivis_account_only': True})
+        self.assertTrue(response.json()['ibercivis_account_only'])
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True, **service.SETTINGS)
+    def test_it_names_the_page_where_a_person_changes_their_address(self):
+        response = self.client.get('/api/auth/sign-in-options/')
+
+        self.assertEqual(
+            response.json()['account_console_url'],
+            'http://ibercivis-account.invalid/realms/citsci/account',
+        )
 
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
     def test_and_when_not(self):
