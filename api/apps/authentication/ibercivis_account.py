@@ -27,6 +27,8 @@ What this module exists for, in one line each:
   verifier. The code was obtained in a browser, so the service requires one.
 - `IbercivisAccountLoginSerializer` — only a code is accepted, never a token
   handed in from outside.
+- `copy_address` — with `IBERCIVIS_ACCOUNT_ONLY` on, each sign-in copies the
+  address of the Ibercivis account, because a person changes it only there.
 - `IbercivisAccountLogoutView` — signing out here signs out of the service too.
   Without that, the next person to press the button on a shared computer is
   signed straight back in as the last one, with no password asked.
@@ -36,6 +38,7 @@ from urllib.parse import urlencode
 
 import jwt
 import requests
+from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client, OAuth2Error
 from allauth.socialaccount.providers.openid_connect.views import OpenIDConnectAdapter
@@ -43,7 +46,7 @@ from dj_rest_auth.registration.serializers import SocialLoginSerializer
 from dj_rest_auth.registration.views import SocialLoginView
 from dj_rest_auth.views import LogoutView
 from django.conf import settings
-from django.contrib.auth import login as django_login
+from django.contrib.auth import get_user_model, login as django_login
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from rest_framework import serializers
@@ -143,6 +146,46 @@ def verify_id_token(id_token, *, jwks_uri, issuer, audience, nonce):
     return claims
 
 
+def copy_address(user, email):
+    """With `IBERCIVIS_ACCOUNT_ONLY` on, give `user` the address of their
+    Ibercivis account, which `email` is.
+
+    The setting closes every way to change an address here, so a person changes
+    it in their Ibercivis account, which confirms it before it changes. allauth
+    copies the address only when a sign-in creates the account, so this copies
+    it at every sign-in after that.
+
+    An address that differs only in letter case is the same address, and stays
+    as it is. If another account here has the address in either table, in any
+    letter case, nothing changes, and a warning names both accounts.
+
+    The account keeps one `EmailAddress` row, for the new address. It is
+    confirmed and primary, as allauth records the address of an account that a
+    sign-in creates: `verify_id_token` refuses an address the service has not
+    confirmed.
+    """
+    if not settings.IBERCIVIS_ACCOUNT_ONLY or user.email.lower() == email.lower():
+        return
+    holder = (
+        get_user_model().objects.filter(email__iexact=email).exclude(pk=user.pk)
+        .values_list('pk', flat=True).first()
+        or EmailAddress.objects.filter(email__iexact=email).exclude(user=user)
+        .values_list('user_id', flat=True).first()
+    )
+    if holder:
+        # The account ids, not the address: the log is no place for it.
+        logger.warning(
+            'Kept the address of account %s: its Ibercivis account has a new '
+            'address, and account %s already has that address.', user.pk, holder,
+        )
+        return
+    with transaction.atomic():
+        user.email = email
+        user.save(update_fields=['email'])
+        EmailAddress.objects.filter(user=user).delete()
+        EmailAddress.objects.create(user=user, email=email, verified=True, primary=True)
+
+
 class VerifierForwardingClient(OAuth2Client):
     """Redeems the code with the PKCE verifier the browser kept.
 
@@ -194,6 +237,7 @@ class IbercivisAccountAdapter(OpenIDConnectAdapter):
         # keep it against. The account itself gets only `KEPT_CLAIMS`.
         request.ibercivis_id_token = id_token
         request.ibercivis_expiry = int(claims['exp'])
+        request.ibercivis_email = claims['email']
         kept = {claim: claims[claim] for claim in KEPT_CLAIMS if claim in claims}
         return self.get_provider().sociallogin_from_response(request, kept)
 
@@ -282,6 +326,7 @@ class IbercivisAccountLoginView(SocialLoginView):
 
     def login(self):
         super().login()
+        copy_address(self.user, self.request.ibercivis_email)
         # One per API token, and the token is one per person: a second sign-in
         # replaces the first one's, wherever it was made.
         IbercivisIdToken.objects.update_or_create(

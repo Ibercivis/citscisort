@@ -4,8 +4,8 @@ their Ibercivis account, and CitSciSort copies it at the next sign-in.
 
 No route of this API lets a person change their own address: every serializer
 has `email` read-only, and allauth's own pages are not mounted. The Django
-admin is the one place left, so these cases are about the admin. Each one is
-tried with the setting on and with it off.
+admin is the one place left. Each case is tried with the setting on and with
+it off.
 """
 from allauth.account.models import EmailAddress
 from django.contrib.auth import get_user_model
@@ -13,6 +13,7 @@ from django.test import TestCase, override_settings
 
 from . import ibercivis_service as service
 from .test_ibercivis_account_only import a_person
+from .test_ibercivis_account_sign_in import SIGN_IN, arrival
 
 User = get_user_model()
 
@@ -109,3 +110,68 @@ class TheAdminEmailAddresses(TestCase):
 
         self.address.refresh_from_db()
         self.assertTrue(self.address.verified)
+
+
+@override_settings(**service.SETTINGS)
+class EachSignInCopiesTheAddress(TestCase):
+    """A person who already signed in once with their Ibercivis account, and
+    who has changed their address there since."""
+
+    def setUp(self):
+        with service.signing_in(email='before@example.invalid'):
+            self.client.post(SIGN_IN, arrival(), content_type='application/json')
+        self.person = User.objects.get()
+
+    def sign_in_again(self, email='after@example.invalid'):
+        with service.signing_in(email=email):
+            response = self.client.post(SIGN_IN, arrival(), content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.person.refresh_from_db()
+
+    def addresses(self):
+        return list(EmailAddress.objects.filter(user=self.person).values_list('email', 'verified', 'primary'))
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_the_new_address_replaces_the_old_one_as_confirmed(self):
+        self.sign_in_again()
+
+        self.assertEqual(self.person.email, 'after@example.invalid')
+        self.assertEqual(self.addresses(), [('after@example.invalid', True, True)])
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
+    def test_the_address_stays_as_it_was_with_the_setting_off(self):
+        self.sign_in_again()
+
+        self.assertEqual(self.person.email, 'before@example.invalid')
+        self.assertEqual(self.addresses(), [('before@example.invalid', True, True)])
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_a_difference_in_letter_case_alone_changes_nothing(self):
+        self.sign_in_again('Before@Example.invalid')
+
+        self.assertEqual(self.person.email, 'before@example.invalid')
+        self.assertEqual(self.addresses(), [('before@example.invalid', True, True)])
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_an_address_another_account_has_changes_nothing_and_is_logged(self):
+        other = a_person('After@example.invalid')
+
+        with self.assertLogs('apps.authentication.ibercivis_account', 'WARNING') as logged:
+            self.sign_in_again()
+
+        self.assertEqual(self.person.email, 'before@example.invalid')
+        self.assertEqual(self.addresses(), [('before@example.invalid', True, True)])
+        other.refresh_from_db()
+        self.assertEqual(other.email, 'After@example.invalid')
+        self.assertIn(f'account {other.pk}', logged.output[0])
+        self.assertNotIn('example.invalid', logged.output[0].lower())
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_an_address_only_allauth_records_for_another_account_also_changes_nothing(self):
+        other = a_person('other@example.invalid')
+        EmailAddress.objects.create(user=other, email='after@example.invalid', verified=False)
+
+        with self.assertLogs('apps.authentication.ibercivis_account', 'WARNING'):
+            self.sign_in_again()
+
+        self.assertEqual(self.person.email, 'before@example.invalid')

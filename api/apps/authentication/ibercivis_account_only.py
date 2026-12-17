@@ -20,7 +20,13 @@ What stays open:
   account in the web app, which leaves a session the admin accepts.
 - The admin's single-use links, in `admin_sign_in_link.py`.
 
-The web app asks `GET /api/auth/sign-in-options/` which of its forms to show.
+The setting also makes the Ibercivis account the only place where a person
+changes their email address. The admin shows the address read-only
+(`admin.py`), and each sign-in with an Ibercivis account copies the address of
+that account (`ibercivis_account.copy_address`).
+
+The web app asks `GET /api/auth/sign-in-options/` which of its forms to show,
+and where a person changes their address.
 """
 from django.conf import settings
 from django.contrib import admin
