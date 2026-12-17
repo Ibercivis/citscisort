@@ -3,19 +3,40 @@ With `IBERCIVIS_ACCOUNT_ONLY` on, a person changes their email address only in
 their Ibercivis account, and CitSciSort copies it at the next sign-in.
 
 No route of this API lets a person change their own address: every serializer
-has `email` read-only, and allauth's own pages are not mounted. The Django
-admin is the one place left. Each case is tried with the setting on and with
-it off.
+has `email` read-only, and allauth's own pages are not mounted. The first case
+keeps it so. The Django admin is the one place left. Each case about the admin
+and the sign-in is tried with the setting on and with it off.
 """
 from allauth.account.models import EmailAddress
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
+from rest_framework.authtoken.models import Token
 
 from . import ibercivis_service as service
 from .test_ibercivis_account_only import a_person
+from .test_ibercivis_account_shown import accept_current_terms
 from .test_ibercivis_account_sign_in import SIGN_IN, arrival
 
 User = get_user_model()
+
+
+class APersonCannotChangeTheirOwnAddress(TestCase):
+    """The two routes where a person edits their own details."""
+
+    def test_the_routes_that_edit_a_person_s_details_ignore_the_address(self):
+        person = a_person()
+        accept_current_terms(person)
+        token = Token.objects.create(user=person)
+
+        for route in ('/api/auth/user/', '/api/profiles/update_profile/'):
+            with self.subTest(route):
+                response = self.client.patch(
+                    route, {'email': 'changed@example.invalid', 'first_name': 'Ada'},
+                    content_type='application/json', HTTP_AUTHORIZATION=f'Token {token.key}',
+                )
+                self.assertEqual(response.status_code, 200, response.content)
+                person.refresh_from_db()
+                self.assertEqual(person.email, 'someone@example.invalid')
 
 
 @override_settings(**service.SETTINGS)
