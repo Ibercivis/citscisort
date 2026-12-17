@@ -188,10 +188,11 @@ rather than being asked to confirm.
 
 ### Signing in to an existing account
 
-Set `IBERCIVIS_ACCOUNT_LINKING=True` in the local stack's `.env` and recreate
-the API after applying the migrations. Leave it off until the coordinated
-change to sign-in outside local testing. Turning it off blocks new links. Accounts already
-linked can still sign in through Ibercivis.
+Set `IBERCIVIS_ACCOUNT_ONLY=True` in the local stack's `.env` and recreate
+the API after applying the migrations. The same setting closes every other way
+in (see "Closing every other way in" below), so linking is never on alone.
+Turning it off blocks new links. Accounts already linked can still sign in
+through Ibercivis.
 
 Try an address confirmed here and at Ibercivis. Declining leaves the account
 untouched. Accepting keeps its classifications and email preferences.

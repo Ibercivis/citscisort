@@ -375,7 +375,6 @@ IBERCIVIS_ACCOUNT_REDIRECT_URI = config(
 # column, and the id the provider entry below is registered under. Not
 # configuration: changing it would orphan every account already stored.
 IBERCIVIS_ACCOUNT_PROVIDER_ID = 'ibercivis'
-IBERCIVIS_ACCOUNT_LINKING = config('IBERCIVIS_ACCOUNT_LINKING', cast=bool, default=False)
 
 # Closes every way in but an Ibercivis account.
 # apps/authentication/ibercivis_account_only.py says what closes and what stays open.

@@ -369,42 +369,6 @@ class TheInventory(TestCase):
         self.assertEqual(sorted(set(OPEN_WITHOUT_AN_ACCOUNT) - names), [])
 
 
-@override_settings(IBERCIVIS_ACCOUNT_LINKING=False, **service.SETTINGS)
-class ArrivingWithTheSettingOn(TestCase):
-    """The setting turns linking on by itself."""
-
-    def setUp(self):
-        self.person = a_person('arrival@example.invalid')
-
-    def arrive(self):
-        with service.signing_in(email='arrival@example.invalid'):
-            return self.client.post(
-                SIGN_IN, arrival(),
-                content_type='application/json',
-            )
-
-    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
-    def test_a_confirmed_address_reaches_its_account_through_the_link_step(self):
-        offer = self.arrive()
-        self.assertEqual(offer.status_code, 202, offer.content)
-
-        accepted = self.client.post(
-            '/api/auth/ibercivis/link/',
-            {'link_ticket': offer.json()['link_ticket'], 'accept': True},
-            content_type='application/json',
-        )
-
-        self.assertEqual(accepted.status_code, 200, accepted.content)
-        self.assertEqual(Token.objects.get(key=accepted.json()['key']).user, self.person)
-
-    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
-    def test_with_it_off_linking_follows_its_own_setting(self):
-        response = self.arrive()
-
-        self.assertEqual(response.status_code, 400, response.content)
-        self.assertIn('Sign in with your password', response.json()['non_field_errors'][0])
-
-
 class TheWebAppAsksWhichFormsToShow(TestCase):
     """`GET /api/auth/sign-in-options/`, read by the web app before it shows a
     password form, the reset pages or the Google button."""

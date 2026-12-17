@@ -263,7 +263,7 @@ class RefusingAnythingButACode(TestCase):
         self.assertEqual(stand_in.token_requests, [])
 
 
-@override_settings(IBERCIVIS_ACCOUNT_LINKING=True, **service.SETTINGS)
+@override_settings(IBERCIVIS_ACCOUNT_ONLY=True, **service.SETTINGS)
 class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
     """Linking an existing account takes an explicit decision."""
 
@@ -460,8 +460,8 @@ class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
         self.assertEqual(result.status_code, 202, result.content)
         self.assertFalse(DailyActivity.objects.exists())
 
-    @override_settings(IBERCIVIS_ACCOUNT_LINKING=False)
-    def test_the_arrival_is_refused_when_linking_is_off(self):
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
+    def test_the_arrival_is_refused_when_the_setting_is_off(self):
         with service.signing_in(email='arrival@example.invalid'):
             response = self.client.post(SIGN_IN, arrival(), content_type='application/json')
 
@@ -475,6 +475,7 @@ class ArrivingAtAnAddressThisProjectAlreadyHolds(TestCase):
         self.assertEqual(list(User.objects.all()), [self.existing])
         self.assertEqual(SocialAccount.objects.count(), 0)
 
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
     def test_the_existing_account_still_signs_in_the_way_it_always_did(self):
         with service.signing_in(email='arrival@example.invalid'):
             self.client.post(SIGN_IN, arrival(), content_type='application/json')
