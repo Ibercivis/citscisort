@@ -157,7 +157,9 @@ def copy_address(user, email):
 
     An address that differs only in letter case is the same address, and stays
     as it is. If another account here has the address in either table, in any
-    letter case, nothing changes, and a warning names both accounts.
+    letter case, nothing changes, and a warning names both accounts. If another
+account takes the address during the sign-in, nothing changes either, and a
+warning names this account.
 
     The account keeps one `EmailAddress` row, for the new address. It is
     confirmed and primary, as allauth records the address of an account that a
@@ -179,11 +181,19 @@ def copy_address(user, email):
             'address, and account %s already has that address.', user.pk, holder,
         )
         return
-    with transaction.atomic():
-        user.email = email
-        user.save(update_fields=['email'])
-        EmailAddress.objects.filter(user=user).delete()
-        EmailAddress.objects.create(user=user, email=email, verified=True, primary=True)
+    try:
+        with transaction.atomic():
+            user.email = email
+            user.save(update_fields=['email'])
+            EmailAddress.objects.filter(user=user).delete()
+            EmailAddress.objects.create(user=user, email=email, verified=True, primary=True)
+    except IntegrityError:
+        # Another account took the address after the check above.
+        user.refresh_from_db(fields=['email'])
+        logger.warning(
+            'Kept the address of account %s: another account took the new '
+            'address during the sign-in.', user.pk,
+        )
 
 
 class VerifierForwardingClient(OAuth2Client):

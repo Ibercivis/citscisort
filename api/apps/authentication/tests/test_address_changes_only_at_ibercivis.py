@@ -7,8 +7,11 @@ has `email` read-only, and allauth's own pages are not mounted. The first case
 keeps it so. The Django admin is the one place left. Each case about the admin
 and the sign-in is tried with the setting on and with it off.
 """
+from unittest import mock
+
 from allauth.account.models import EmailAddress
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError
 from django.test import TestCase, override_settings
 from rest_framework.authtoken.models import Token
 
@@ -190,6 +193,19 @@ class EachSignInCopiesTheAddress(TestCase):
         other.refresh_from_db()
         self.assertEqual(other.email, 'After@example.invalid')
         self.assertIn(f'account {other.pk}', logged.output[0])
+        self.assertNotIn('example.invalid', logged.output[0].lower())
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_an_address_another_sign_in_takes_at_the_same_moment_changes_nothing_and_is_logged(self):
+        # Another account takes the address after the check and before the
+        # write, so the database refuses the write.
+        with mock.patch.object(EmailAddress.objects, 'create', side_effect=IntegrityError), \
+                self.assertLogs('apps.authentication.ibercivis_account', 'WARNING') as logged:
+            self.sign_in_again()
+
+        self.assertEqual(self.person.email, 'before@example.invalid')
+        self.assertEqual(self.addresses(), [('before@example.invalid', True, True)])
+        self.assertIn(f'account {self.person.pk}', logged.output[0])
         self.assertNotIn('example.invalid', logged.output[0].lower())
 
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
