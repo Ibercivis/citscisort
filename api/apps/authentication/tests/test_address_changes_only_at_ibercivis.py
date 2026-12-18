@@ -182,6 +182,15 @@ class EachSignInCopiesTheAddress(TestCase):
         self.assertEqual(self.addresses(), [('before@example.invalid', True, True)])
 
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_the_same_address_gets_its_confirmed_row_back_after_staff_deleted_it(self):
+        EmailAddress.objects.filter(user=self.person).delete()
+
+        self.sign_in_again('before@example.invalid')
+
+        self.assertEqual(self.person.email, 'before@example.invalid')
+        self.assertEqual(self.addresses(), [('before@example.invalid', True, True)])
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
     def test_an_address_another_account_has_changes_nothing_and_is_logged(self):
         other = a_person('After@example.invalid')
 

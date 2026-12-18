@@ -156,7 +156,8 @@ def copy_address(user, email):
     it at every sign-in after that.
 
     An address that differs only in letter case is the same address, and stays
-    as it is. If another account here has the address in either table, in any
+    as it is while its confirmed row is there. If staff deleted that row in the
+    admin, this sign-in writes it again. If another account here has the address in either table, in any
     letter case, nothing changes, and a warning names both accounts. If another
 account takes the address during the sign-in, nothing changes either, and a
 warning names this account.
@@ -166,7 +167,10 @@ warning names this account.
     sign-in creates: `verify_id_token` refuses an address the service has not
     confirmed.
     """
-    if not settings.IBERCIVIS_ACCOUNT_ONLY or user.email.lower() == email.lower():
+    if not settings.IBERCIVIS_ACCOUNT_ONLY:
+        return
+    if (user.email.lower() == email.lower()
+            and EmailAddress.objects.filter(user=user, email__iexact=email, verified=True).exists()):
         return
     holder = (
         get_user_model().objects.filter(email__iexact=email).exclude(pk=user.pk)
