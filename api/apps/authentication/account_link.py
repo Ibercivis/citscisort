@@ -112,4 +112,5 @@ class AcceptLinkSerializer(serializers.Serializer):
         profile, _ = UserProfile.objects.select_for_update().get_or_create(user=user)
         IbercivisLinkAcceptance.record(account, profile, **legal_versions())
         self.context['request'].ibercivis_id_token = pending['id_token']
+        self.context['request'].ibercivis_email = claims['email']
         return {'user': user}

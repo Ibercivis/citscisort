@@ -20,6 +20,7 @@ import {
   TextField,
   MenuItem,
   Switch,
+  Link,
 } from '@mui/material';
 import {
   Warning as WarningIcon,
@@ -30,11 +31,14 @@ import {
 import { useAuth } from '../context/AuthContext';
 import accountService from '../services/accountService';
 import profileService from '../services/profileService';
+import { useAccountConsoleUrl } from '../services/signInOptionsService';
 import SideMenu from '../components/dashboard/SideMenu';
 
 const AccountSettings = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  // Set only while the address changes in the Ibercivis account alone.
+  const accountConsoleUrl = useAccountConsoleUrl();
   const [openDialog, setOpenDialog] = useState(false);
   const [openEditDialog, setOpenEditDialog] = useState(false);
   const [deleteClassifications, setDeleteClassifications] = useState(false);
@@ -234,12 +238,19 @@ const AccountSettings = () => {
                   </Box>
                   <Box sx={{ mt: 2 }}>
                     <Box sx={{ mb: 2 }}>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography id="email-label" variant="body2" color="text.secondary">
                         Email
                       </Typography>
-                      <Typography variant="body1" fontWeight="medium">
+                      <Typography aria-labelledby="email-label" variant="body1" fontWeight="medium">
                         {profile?.email || user?.email}
                       </Typography>
+                      {accountConsoleUrl && (
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                          This is the email address of your Ibercivis account.{' '}
+                          <Link href={accountConsoleUrl}>Change it in your Ibercivis account</Link>.
+                          {' '}The new address appears here the next time you sign in.
+                        </Typography>
+                      )}
                     </Box>
                     {profile?.ibercivis_account_id && (
                       <Box sx={{ mb: 2 }}>

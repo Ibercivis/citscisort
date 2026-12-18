@@ -20,7 +20,13 @@ What stays open:
   account in the web app, which leaves a session the admin accepts.
 - The admin's single-use links, in `admin_sign_in_link.py`.
 
-The web app asks `GET /api/auth/sign-in-options/` which of its forms to show.
+The setting also makes the Ibercivis account the only place where a person
+changes their email address. The admin shows the address read-only
+(`admin.py`), and each sign-in with an Ibercivis account copies the address of
+that account (`ibercivis_account.copy_address`).
+
+The web app asks `GET /api/auth/sign-in-options/` which of its forms to show,
+and where a person changes their address.
 """
 from django.conf import settings
 from django.contrib import admin
@@ -29,6 +35,8 @@ from django.shortcuts import render
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from .ibercivis_account import configured_issuer
 
 #: Every way in that the setting closes, by URL name.
 CLOSED = frozenset({
@@ -81,12 +89,20 @@ class SignInOptionsView(APIView):
     """
     GET /api/auth/sign-in-options/
 
-    Response: `{"ibercivis_account_only": true}` while the setting is on. The
-    web app reads it to decide whether to show the password form, the password
-    reset pages and the Google button.
+    Response: `{"ibercivis_account_only": true, "account_console_url": "..."}`
+    while the setting is on, and `{"ibercivis_account_only": false}` while it
+    is off. The web app reads the first to decide whether to show the password
+    form, the password reset pages and the Google button. The account page
+    links to the second, the page of the Ibercivis account where a person
+    changes their email address.
     """
     permission_classes = [AllowAny]
     authentication_classes = []
 
     def get(self, request):
-        return Response({'ibercivis_account_only': settings.IBERCIVIS_ACCOUNT_ONLY})
+        if not settings.IBERCIVIS_ACCOUNT_ONLY:
+            return Response({'ibercivis_account_only': False})
+        return Response({
+            'ibercivis_account_only': True,
+            'account_console_url': f'{configured_issuer()}/account',
+        })
