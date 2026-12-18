@@ -157,10 +157,10 @@ def copy_address(user, email):
 
     An address that differs only in letter case is the same address, and stays
     as it is while its confirmed row is there. If staff deleted that row in the
-    admin, this sign-in writes it again. If another account here has the address in either table, in any
-    letter case, nothing changes, and a warning names both accounts. If another
-account takes the address during the sign-in, nothing changes either, and a
-warning names this account.
+    admin, this sign-in writes it again. If another account here has the
+    address in either table, in any letter case, nothing changes, and a warning
+    names both accounts. If another account takes the address during the
+    sign-in, nothing changes either, and a warning names this account.
 
     The account keeps one `EmailAddress` row, for the new address. It is
     confirmed and primary, as allauth records the address of an account that a
