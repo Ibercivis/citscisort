@@ -78,7 +78,7 @@ class TheAdminUserForm(TestCase):
 
 @override_settings(**service.SETTINGS)
 class TheAdminEmailAddresses(TestCase):
-    """allauth's list of addresses, which `admin.py` makes view-only."""
+    """allauth's list of addresses, which `admin.py` keeps from changing."""
 
     def setUp(self):
         self.client.force_login(a_person('staff@example.invalid', is_staff=True, is_superuser=True))
@@ -100,16 +100,12 @@ class TheAdminEmailAddresses(TestCase):
             'action': 'make_verified', '_selected_action': [self.address.pk],
         })
 
-    def delete_it(self):
-        return self.client.post(f'/admin/account/emailaddress/{self.address.pk}/delete/', {'post': 'yes'})
-
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
     def test_shows_the_addresses_and_changes_none_of_them(self):
         page = self.client.get(f'/admin/account/emailaddress/{self.address.pk}/change/')
         self.change_the_address()
         self.add_an_address()
         self.mark_it_confirmed()
-        self.delete_it()
 
         self.assertContains(page, 'someone@example.invalid')
         self.assertNotContains(page, 'name="email"')
@@ -117,6 +113,15 @@ class TheAdminEmailAddresses(TestCase):
             list(EmailAddress.objects.filter(user=self.person).values_list('email', 'verified')),
             [('someone@example.invalid', False)],
         )
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_staff_can_still_delete_an_account_that_has_an_address(self):
+        # The admin deletes an account only if staff may delete each row that
+        # goes with it, its addresses included.
+        response = self.client.post(f'/admin/auth/user/{self.person.pk}/delete/', {'post': 'yes'})
+
+        self.assertEqual(response.status_code, 302, response.content)
+        self.assertFalse(User.objects.filter(pk=self.person.pk).exists())
 
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
     def test_changes_them_again_with_the_setting_off(self):

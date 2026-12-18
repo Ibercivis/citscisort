@@ -3,9 +3,10 @@ With `IBERCIVIS_ACCOUNT_ONLY` on, the admin shows a person's email address and
 does not change it. `ibercivis_account.copy_address` says where the address
 changes instead.
 
-allauth's list of addresses becomes view-only too. Each row says which address
-an account has and whether it is confirmed, and linking an existing account to
-an Ibercivis account reads both, so neither changes while the setting is on.
+allauth's list of addresses cannot be changed or added to either. Each row says
+which address an account has and whether it is confirmed, and linking an
+existing account to an Ibercivis account reads both, so neither changes while
+the setting is on.
 """
 from allauth.account.admin import EmailAddressAdmin
 from allauth.account.models import EmailAddress
@@ -36,8 +37,8 @@ class EmailAddressAdminWithIbercivisAddress(EmailAddressAdmin):
     def has_change_permission(self, request, obj=None):
         return not settings.IBERCIVIS_ACCOUNT_ONLY and super().has_change_permission(request, obj)
 
-    def has_delete_permission(self, request, obj=None):
-        return not settings.IBERCIVIS_ACCOUNT_ONLY and super().has_delete_permission(request, obj)
+    # Delete stays open. Deleting a row adds no address and confirms none, and
+    # the admin deletes an account only if staff may delete its addresses too.
 
     def get_actions(self, request):
         actions = super().get_actions(request)
