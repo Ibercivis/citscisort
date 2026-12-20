@@ -1,23 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
 /**
- * CitSciSort's own sign-up form is gone from the web, and newcomers are sent
- * to Ibercivis. This is the half of the change nothing on the server can see,
- * so it is asserted here.
+ * The sign-up page in both states of the API's `IBERCIVIS_ACCOUNT_ONLY`. Off,
+ * it is CitSciSort's own sign-up form, and an Ibercivis account is offered as
+ * well. On, the API creates no account here, so the page sends a newcomer to
+ * Ibercivis and shows no form.
  *
- * **What the page says is not asserted, only what it offers.** The wording is
- * unsettled and a UX review owns it; what has to hold whatever it says is that
- * there is no form, that the way out is a button when the sign-in is
- * configured, and that somebody who already has an account can always reach
- * the sign-in page.
+ * **What the page says is not asserted, only what it offers.** The wording of
+ * the Ibercivis half is unsettled and a UX review owns it.
  */
 
+const mockAuth = { register: vi.fn() }
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ isAuthenticated: false }),
+  useAuth: () => ({ register: mockAuth.register, loginWithGoogle: vi.fn(), isAuthenticated: false }),
 }))
-// Mutable, because the page has to be read in both states: the sign-in
+vi.mock('../components/GoogleSignInButton', () => ({
+  default: ({ label }) => <button type="button">{label}</button>,
+}))
+// Mutable, because the closed page has to be read in both states: the sign-in
 // switched on, and the sign-in not configured, which is what a deployment of
 // this branch gets until somebody sets the four values.
 const mockIbercivis = { configured: true }
@@ -25,17 +27,98 @@ vi.mock('../services/ibercivisAccountService', () => ({
   isConfigured: () => mockIbercivis.configured,
   startSignIn: vi.fn(),
 }))
+// `null` until the API has answered.
+const mockOptions = { ibercivisAccountOnly: false }
+vi.mock('../services/signInOptionsService', () => ({
+  useIbercivisAccountOnly: () => mockOptions.ibercivisAccountOnly,
+}))
 
 beforeEach(() => {
+  mockAuth.register = vi.fn().mockResolvedValue({})
   mockIbercivis.configured = true
+  mockOptions.ibercivisAccountOnly = false
 })
 
 const page = async () => {
   const { default: Register } = await import('./Register')
-  return render(<MemoryRouter><Register /></MemoryRouter>)
+  return render(
+    <MemoryRouter initialEntries={['/register']}>
+      <Routes>
+        <Route path="/register" element={<Register />} />
+        <Route path="/email-confirmation" element={<p>Check your inbox</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
 }
 
-describe('the page that used to take registrations', () => {
+const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+
+describe('the sign-up page', () => {
+  it('registers a newcomer with an email address and a password', async () => {
+    await page()
+
+    type(/^email/i, 'newcomer@example.invalid')
+    type(/^password/i, 'a-new-and-long-enough-password')
+    type(/^confirm password/i, 'a-new-and-long-enough-password')
+    fireEvent.click(screen.getByLabelText(/terms of use/i))
+    fireEvent.click(screen.getByLabelText(/privacy policy/i))
+    fireEvent.click(screen.getByRole('button', { name: /^sign up$/i }))
+
+    await waitFor(() => expect(screen.getByText('Check your inbox')).toBeInTheDocument())
+    expect(mockAuth.register).toHaveBeenCalledWith(
+      'newcomer@example.invalid',
+      'a-new-and-long-enough-password',
+      'a-new-and-long-enough-password',
+      '',
+      '',
+      { newsletter_opt_in: false, activity_emails_opt_in: true },
+    )
+  })
+
+  it('takes no registration until the Terms and the Privacy Policy are accepted', async () => {
+    await page()
+
+    expect(screen.getByRole('button', { name: /^sign up$/i })).toBeDisabled()
+  })
+
+  it('still offers Google', async () => {
+    await page()
+
+    expect(screen.getByRole('button', { name: /sign up with google/i })).toBeInTheDocument()
+  })
+
+  it('offers an Ibercivis account as well', async () => {
+    await page()
+
+    expect(screen.getByRole('button', { name: /sign in with ibercivis/i })).toBeInTheDocument()
+  })
+
+  it('sends whoever already has an account to the sign-in page', async () => {
+    await page()
+
+    expect(screen.getByRole('link', { name: /already have an account/i }))
+      .toHaveAttribute('href', '/login')
+  })
+})
+
+describe('the sign-up page before the API has answered', () => {
+  beforeEach(() => {
+    mockOptions.ibercivisAccountOnly = null
+  })
+
+  it('shows no form the API might refuse', async () => {
+    const { container } = await page()
+
+    expect(container.querySelectorAll('form')).toHaveLength(0)
+    expect(container.querySelectorAll('input[type="password"]')).toHaveLength(0)
+  })
+})
+
+describe('the sign-up page when only an Ibercivis account signs in', () => {
+  beforeEach(() => {
+    mockOptions.ibercivisAccountOnly = true
+  })
+
   it('asks for no email address', async () => {
     await page()
 
@@ -48,11 +131,12 @@ describe('the page that used to take registrations', () => {
     expect(container.querySelectorAll('input[type="password"]')).toHaveLength(0)
   })
 
-  it('has nothing to submit', async () => {
+  it('has nothing to submit, and no Google', async () => {
     const { container } = await page()
 
     expect(container.querySelectorAll('form')).toHaveLength(0)
     expect(screen.queryByRole('button', { name: /^sign up$/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /google/i })).not.toBeInTheDocument()
   })
 
   it('sends a newcomer to Ibercivis instead', async () => {
@@ -80,6 +164,7 @@ describe('the page that used to take registrations', () => {
 
 describe('the same page where the Ibercivis sign-in is not configured', () => {
   beforeEach(() => {
+    mockOptions.ibercivisAccountOnly = true
     mockIbercivis.configured = false
   })
 
