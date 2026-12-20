@@ -28,8 +28,10 @@ import { useIbercivisAccountOnly } from '../services/signInOptionsService';
  * only the Ibercivis button, because one Ibercivis account signs in to every
  * Ibercivis project.
  *
- * Until the API answers, the page shows the Ibercivis button and no form, so
- * that the page never shows a form that the API would refuse.
+ * Until the API answers, the page shows the Ibercivis button and no form. If
+ * the API does not answer, the page counts the setting as off and shows the
+ * form, as the sign-in page does. The API still refuses that form if the
+ * setting is on.
  *
  * The page reads `isConfigured()`, as the button does. If the Ibercivis
  * sign-in is not set up and the setting is on, nobody can create an account,
