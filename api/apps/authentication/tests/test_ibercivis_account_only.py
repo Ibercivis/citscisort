@@ -290,9 +290,10 @@ class StaffAtTheAdmin(TestCase):
 
 @override_settings(**service.SETTINGS)
 class SettingAPasswordInTheAdmin(TestCase):
-    """The admin's form that sets another account's password. It asks for no
-    old password, so an account with none, such as one an Ibercivis account
-    created, could get one that works the moment the setting is off."""
+    """The admin's form that sets another account's password. It does not ask
+    for the old password. So an account without a password, such as one that an
+    Ibercivis sign-in created, could get a password that signs in as soon as
+    the setting is off."""
 
     def setUp(self):
         self.client.force_login(a_person('staff@example.invalid', is_staff=True, is_superuser=True))

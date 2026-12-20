@@ -3,13 +3,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
 /**
- * The sign-up page in both states of the API's `IBERCIVIS_ACCOUNT_ONLY`. Off,
- * it is CitSciSort's own sign-up form, and an Ibercivis account is offered as
- * well. On, the API creates no account here, so the page sends a newcomer to
- * Ibercivis and shows no form.
+ * `Register.jsx` says what the page shows in each state of the setting.
  *
  * **What the page says is not asserted, only what it offers.** The wording of
- * the Ibercivis half is unsettled and a UX review owns it.
+ * the text beside the Ibercivis button is not settled, and a UX review decides
+ * it.
  */
 
 const mockAuth = { register: vi.fn() }
@@ -19,9 +17,9 @@ vi.mock('../context/AuthContext', () => ({
 vi.mock('../components/GoogleSignInButton', () => ({
   default: ({ label }) => <button type="button">{label}</button>,
 }))
-// Mutable, because the closed page has to be read in both states: the sign-in
-// switched on, and the sign-in not configured, which is what a deployment of
-// this branch gets until somebody sets the four values.
+// Mutable, because the page is read with the Ibercivis sign-in set up and
+// without it. A deployment of this branch has no Ibercivis sign-in until
+// somebody sets the four values.
 const mockIbercivis = { configured: true }
 vi.mock('../services/ibercivisAccountService', () => ({
   isConfigured: () => mockIbercivis.configured,
@@ -111,6 +109,13 @@ describe('the sign-up page before the API has answered', () => {
 
     expect(container.querySelectorAll('form')).toHaveLength(0)
     expect(container.querySelectorAll('input[type="password"]')).toHaveLength(0)
+  })
+
+  it('does not say that accounts cannot be created, which the answer may contradict', async () => {
+    mockIbercivis.configured = false
+    await page()
+
+    expect(screen.queryByText(/cannot be created/i)).not.toBeInTheDocument()
   })
 })
 

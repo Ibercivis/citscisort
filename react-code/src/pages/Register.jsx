@@ -22,17 +22,18 @@ import { useIbercivisAccountOnly } from '../services/signInOptionsService';
 /**
  * The sign-up page, in both states of the API's `IBERCIVIS_ACCOUNT_ONLY`.
  *
- * Off, it is CitSciSort's own sign-up form and Google, with an Ibercivis
- * account offered as well, as on the sign-in page. On, the API creates no
- * account here, so the page sends a newcomer to Ibercivis instead: an
- * Ibercivis account is one account across the Ibercivis projects. Until the
- * API has answered, the page shows the Ibercivis half, so that nothing the API
- * would refuse is shown even for a moment.
+ * With the setting off, the page shows CitSciSort's own sign-up form and the
+ * Google button. It also shows the Ibercivis button, as the sign-in page does.
+ * With the setting on, the API creates no account here. The page then shows
+ * only the Ibercivis button, because one Ibercivis account signs in to every
+ * Ibercivis project.
  *
- * The Ibercivis half reads `isConfigured()` for the same reason the button
- * does. Where the Ibercivis sign-in is not switched on there is nothing to send
- * anybody to, and the page says so rather than promising a trip that cannot
- * start.
+ * Until the API answers, the page shows the Ibercivis button and no form, so
+ * that the page never shows a form that the API would refuse.
+ *
+ * The page reads `isConfigured()`, as the button does. If the Ibercivis
+ * sign-in is not set up and the setting is on, nobody can create an account,
+ * and the page says so. Until the API answers, the page says nothing about it.
  */
 const Register = () => {
   const navigate = useNavigate();
@@ -271,11 +272,11 @@ const Register = () => {
 
                 <IbercivisSignInButton />
               </>
-            ) : (
+            ) : ibercivisAccountOnly ? (
               <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
                 New accounts cannot be created here at the moment.
               </Typography>
-            )}
+            ) : null}
 
             {!ownRegistration && (
               <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>

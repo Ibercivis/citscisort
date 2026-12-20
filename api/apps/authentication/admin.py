@@ -3,13 +3,14 @@ With `IBERCIVIS_ACCOUNT_ONLY` on, the admin shows a person's email address and
 does not change it. `ibercivis_account.copy_address` says where the address
 changes instead.
 
-The admin also sets no password and creates no account while the setting is
-on. The form that sets another account's password and the form that creates an
-account both set a password without asking for an old one, and that password
-would sign in the moment the setting is off. An account created there would
-also be one of CitSciSort's own, which the setting exists to close. A new
-member of staff signs in once with an Ibercivis account, and an admin marks
-that account as staff.
+With the setting on, the user admin also creates no account and sets no
+password. Two of its forms set a password: the form that creates an account, and
+the form that sets another account's password. Neither form asks for the old
+password. So a person could sign in with that password as soon as the setting is
+off. An account created in the admin would also be a CitSciSort account that
+does not use Ibercivis, and the setting exists to close those. A new member of
+staff signs in once with an Ibercivis account, and an admin then marks that
+account as staff.
 
 allauth's list of addresses cannot be changed or added to either. Each row says
 which address an account has and whether it is confirmed, and linking an
