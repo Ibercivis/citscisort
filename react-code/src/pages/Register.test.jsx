@@ -117,6 +117,13 @@ describe('the sign-up page before the API has answered', () => {
 
     expect(screen.queryByText(/cannot be created/i)).not.toBeInTheDocument()
   })
+
+  it('offers the Ibercivis button, and says nothing about where accounts come from', async () => {
+    await page()
+
+    expect(screen.getByRole('button', { name: /sign in with ibercivis/i })).toBeInTheDocument()
+    expect(screen.queryByText(/made with an Ibercivis account/i)).not.toBeInTheDocument()
+  })
 })
 
 describe('the sign-up page when only an Ibercivis account signs in', () => {

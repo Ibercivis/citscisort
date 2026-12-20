@@ -263,7 +263,7 @@ const Register = () => {
                 <GoogleSignInButton onSuccess={handleGoogleSuccess} label="Sign up with Google" />
                 <IbercivisSignInButton />
               </Box>
-            ) : ibercivisAvailable ? (
+            ) : ibercivisAccountOnly && ibercivisAvailable ? (
               <>
                 <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
                   New accounts are made with an Ibercivis account, which signs you in to
@@ -276,7 +276,9 @@ const Register = () => {
               <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
                 New accounts cannot be created here at the moment.
               </Typography>
-            ) : null}
+            ) : (
+              <IbercivisSignInButton />
+            )}
 
             {!ownRegistration && (
               <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
