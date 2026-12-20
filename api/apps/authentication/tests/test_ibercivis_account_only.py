@@ -318,6 +318,17 @@ class SettingAPasswordInTheAdmin(TestCase):
         self.person.refresh_from_db()
         self.assertTrue(self.person.check_password(NEW_PASSWORD))
 
+    def the_change_page(self):
+        return self.client.get(f'/admin/auth/user/{self.person.pk}/change/')
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_with_the_setting_on_the_account_page_does_not_link_to_the_form(self):
+        self.assertNotContains(self.the_change_page(), f'{self.person.pk}/password/')
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
+    def test_with_the_setting_off_the_account_page_links_to_it_as_before(self):
+        self.assertContains(self.the_change_page(), f'{self.person.pk}/password/')
+
 
 @override_settings(**service.SETTINGS)
 class AddingAnAccountInTheAdmin(TestCase):

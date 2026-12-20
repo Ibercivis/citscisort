@@ -23,7 +23,16 @@ from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.forms import UserChangeForm
 from django.core.exceptions import PermissionDenied
+
+
+class UserChangeFormWithoutAPasswordLink(UserChangeForm):
+    """The user form without the link to the form that sets a password."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['password'].help_text = ''
 
 
 class UserAdminWithIbercivisAddress(UserAdmin):
@@ -33,6 +42,11 @@ class UserAdminWithIbercivisAddress(UserAdmin):
         if settings.IBERCIVIS_ACCOUNT_ONLY:
             return (*fields, 'email')
         return fields
+
+    def get_form(self, request, obj=None, **kwargs):
+        if settings.IBERCIVIS_ACCOUNT_ONLY and obj is not None:
+            kwargs['form'] = UserChangeFormWithoutAPasswordLink
+        return super().get_form(request, obj, **kwargs)
 
     def user_change_password(self, request, id, form_url=''):
         if settings.IBERCIVIS_ACCOUNT_ONLY:
