@@ -1,51 +1,106 @@
+import { useState, useEffect } from 'react';
 import logo from '../assets/logo.png';
-import { useEffect } from 'react';
 import { useNavigate, Link as RouterLink } from 'react-router-dom';
 import {
   Box,
+  TextField,
   Button,
   Typography,
   Paper,
   Link,
   Stack,
   CssBaseline,
+  Checkbox,
+  FormControlLabel,
 } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
+import GoogleSignInButton from '../components/GoogleSignInButton';
 import IbercivisSignInButton from '../components/IbercivisSignInButton';
 import { isConfigured } from '../services/ibercivisAccountService';
+import { useIbercivisAccountOnly } from '../services/signInOptionsService';
 
 /**
- * New accounts are made with an Ibercivis account, not here.
+ * The sign-up page, in both states of the API's `IBERCIVIS_ACCOUNT_ONLY`.
  *
- * This page used to hold the sign-up form. CitSciSort no longer takes
- * registrations of its own on the web: an Ibercivis account is one account
- * across the Ibercivis projects, and keeping a second password store here
- * beside it is what this change exists to stop.
+ * With the setting off, the page shows CitSciSort's own sign-up form and the
+ * Google button. It also shows the Ibercivis button, as the sign-in page does.
+ * With the setting on, the API creates no account here. The page then shows
+ * only the Ibercivis button, because one Ibercivis account signs in to every
+ * Ibercivis project.
  *
- * The route stays, rather than going away, because bookmarks and the sign-in
- * page both point at it — and somebody who lands here needs to be told where
- * to go rather than shown a 404.
+ * Until the API answers, the page shows the Ibercivis button and no form. If
+ * the API does not answer, the page counts the setting as off and shows the
+ * form, as the sign-in page does. The API still refuses that form if the
+ * setting is on.
  *
- * Everybody who already has an account on CitSciSort keeps signing in with
- * their email and password or with Google until the API's
- * `IBERCIVIS_ACCOUNT_ONLY` is turned on; the sign-in page then offers only an
- * Ibercivis account, which links to the account they already have.
+ * When the API answers, React mounts a new Ibercivis button in another place.
+ * If someone clicked the first button and that sign-in fails, the error is
+ * lost and the new button is enabled. The sign-in page does the same. A fixed
+ * place for the button would move it out of the form from `main`.
  *
- * The page reads `isConfigured()` for the same reason the button does. Where
- * the Ibercivis sign-in is not switched on there is nothing to send anybody
- * to, and copy promising a trip that cannot start is worse than the 404 this
- * route was kept to avoid.
+ * The page reads `isConfigured()`, as the button does. If the Ibercivis
+ * sign-in is not set up and the setting is on, nobody can create an account,
+ * and the page says so. Until the API answers, the page says nothing about it.
  */
 const Register = () => {
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { register, loginWithGoogle, isAuthenticated } = useAuth();
   const ibercivisAvailable = isConfigured();
+  const [formData, setFormData] = useState({
+    email: '',
+    password1: '',
+    password2: '',
+  });
+  const [loading, setLoading] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  // Email preferences: newsletter needs an explicit tick; reminders are on by default and can be unticked.
+  const [newsletterOptIn, setNewsletterOptIn] = useState(false);
+  const [activityEmailsOptIn, setActivityEmailsOptIn] = useState(true);
+  const ibercivisAccountOnly = useIbercivisAccountOnly();
+  const ownRegistration = ibercivisAccountOnly === false;
 
+  // Redirect to dashboard if already authenticated
   useEffect(() => {
     if (isAuthenticated) {
       navigate('/dashboard');
     }
   }, [isAuthenticated, navigate]);
+
+  const handleChange = (e) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value,
+    });
+  };
+
+  const handleGoogleSuccess = async (tokenResponse) => {
+    setLoading(true);
+    try {
+      await loginWithGoogle(tokenResponse);
+      navigate('/dashboard');
+    } catch {
+      // handled by global toast
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await register(formData.email, formData.password1, formData.password2, '', '', {
+        newsletter_opt_in: newsletterOptIn,
+        activity_emails_opt_in: activityEmailsOptIn,
+      });
+      navigate('/email-confirmation', { state: { email: formData.email } });
+    } catch {
+      // handled by global toast
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <>
@@ -113,7 +168,7 @@ const Register = () => {
             </Box>
           </Box>
 
-          {/* Right Side — where new accounts come from now */}
+          {/* Right Side - Register Form, or where new accounts come from */}
           <Paper
             elevation={3}
             sx={{
@@ -129,7 +184,93 @@ const Register = () => {
               Sign Up
             </Typography>
 
-            {ibercivisAvailable ? (
+            {ownRegistration ? (
+              <Box component="form" onSubmit={handleSubmit} sx={{ mt: 1 }}>
+                <TextField
+                  margin="normal"
+                  required
+                  fullWidth
+                  id="email"
+                  label="Email"
+                  name="email"
+                  autoComplete="email"
+                  autoFocus
+                  value={formData.email}
+                  onChange={handleChange}
+                />
+                <TextField
+                  margin="normal"
+                  required
+                  fullWidth
+                  name="password1"
+                  label="Password"
+                  type="password"
+                  id="password1"
+                  value={formData.password1}
+                  onChange={handleChange}
+                />
+                <TextField
+                  margin="normal"
+                  required
+                  fullWidth
+                  name="password2"
+                  label="Confirm Password"
+                  type="password"
+                  id="password2"
+                  value={formData.password2}
+                  onChange={handleChange}
+                />
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 2 }}>
+                  <FormControlLabel
+                    control={<Checkbox size="small" checked={termsAccepted} onChange={e => setTermsAccepted(e.target.checked)} />}
+                    label={
+                      <Typography variant="body2">
+                        I accept the{' '}
+                        <Link component={RouterLink} to="/about?tab=terms" target="_blank" underline="hover">Terms of Use</Link>
+                      </Typography>
+                    }
+                  />
+                  <FormControlLabel
+                    control={<Checkbox size="small" checked={privacyAccepted} onChange={e => setPrivacyAccepted(e.target.checked)} />}
+                    label={
+                      <Typography variant="body2">
+                        I accept the{' '}
+                        <Link component={RouterLink} to="/about?tab=privacy" target="_blank" underline="hover">Privacy Policy</Link>
+                      </Typography>
+                    }
+                  />
+                </Box>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 1.5 }}>
+                  <Typography variant="caption" color="text.secondary">
+                    Email preferences (optional, you can change them any time in Account settings or with the unsubscribe link in every email)
+                  </Typography>
+                  <FormControlLabel
+                    control={<Checkbox size="small" checked={newsletterOptIn} onChange={e => setNewsletterOptIn(e.target.checked)} />}
+                    label={<Typography variant="body2">Send me the project newsletter</Typography>}
+                  />
+                  <FormControlLabel
+                    control={<Checkbox size="small" checked={activityEmailsOptIn} onChange={e => setActivityEmailsOptIn(e.target.checked)} />}
+                    label={<Typography variant="body2">Send me reminders and milestone messages about my own activity</Typography>}
+                  />
+                </Box>
+                <Button
+                  type="submit"
+                  fullWidth
+                  variant="contained"
+                  sx={{ mt: 2, mb: 2 }}
+                  disabled={loading || !termsAccepted || !privacyAccepted}
+                >
+                  {loading ? 'Signing up...' : 'Sign Up'}
+                </Button>
+                <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 1 }}>
+                  <Link component={RouterLink} to="/login" variant="body2">
+                    Already have an account? Sign in
+                  </Link>
+                </Box>
+                <GoogleSignInButton onSuccess={handleGoogleSuccess} label="Sign up with Google" />
+                <IbercivisSignInButton />
+              </Box>
+            ) : ibercivisAccountOnly && ibercivisAvailable ? (
               <>
                 <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
                   New accounts are made with an Ibercivis account, which signs you in to
@@ -138,23 +279,27 @@ const Register = () => {
 
                 <IbercivisSignInButton />
               </>
-            ) : (
+            ) : ibercivisAccountOnly ? (
               <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
                 New accounts cannot be created here at the moment.
               </Typography>
+            ) : (
+              <IbercivisSignInButton />
             )}
 
-            <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
-              <Link component={RouterLink} to="/login" variant="body2">
-                Already have an account? Sign in
-              </Link>
-              <Typography variant="caption" color="text.secondary">
-                Read the{' '}
-                <Link component={RouterLink} to="/about?tab=terms" target="_blank" underline="hover">Terms of Use</Link>
-                {' '}and the{' '}
-                <Link component={RouterLink} to="/about?tab=privacy" target="_blank" underline="hover">Privacy Policy</Link>.
-              </Typography>
-            </Box>
+            {!ownRegistration && (
+              <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
+                <Link component={RouterLink} to="/login" variant="body2">
+                  Already have an account? Sign in
+                </Link>
+                <Typography variant="caption" color="text.secondary">
+                  Read the{' '}
+                  <Link component={RouterLink} to="/about?tab=terms" target="_blank" underline="hover">Terms of Use</Link>
+                  {' '}and the{' '}
+                  <Link component={RouterLink} to="/about?tab=privacy" target="_blank" underline="hover">Privacy Policy</Link>.
+                </Typography>
+              </Box>
+            )}
           </Paper>
         </Stack>
       </Stack>

@@ -17,7 +17,9 @@ What stays open:
   (`account_link.linking_is_on`).
 - Everything that needs a signed-in account already, staff screens and the
   admin included: staff reach the admin by signing in with their Ibercivis
-  account in the web app, which leaves a session the admin accepts.
+  account in the web app, which leaves a session the admin accepts. The
+  admin's two forms that set a password are the exception: `admin.py` closes
+  them.
 - The admin's single-use links, in `admin_sign_in_link.py`.
 
 The setting also makes the Ibercivis account the only place where a person

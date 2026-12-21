@@ -288,6 +288,73 @@ class StaffAtTheAdmin(TestCase):
         )
 
 
+@override_settings(**service.SETTINGS)
+class SettingAPasswordInTheAdmin(TestCase):
+    """The admin's form that sets another account's password. It does not ask
+    for the old password. So an account without a password, such as one that an
+    Ibercivis sign-in created, could get a password that signs in as soon as
+    the setting is off."""
+
+    def setUp(self):
+        self.client.force_login(a_person('staff@example.invalid', is_staff=True, is_superuser=True))
+        self.person = User.objects.create_user('newcomer_abcd1234', 'newcomer@example.invalid')
+
+    def set_a_password(self):
+        return self.client.post(f'/admin/auth/user/{self.person.pk}/password/', {
+            'password1': NEW_PASSWORD, 'password2': NEW_PASSWORD,
+        })
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_with_the_setting_on_staff_set_no_password(self):
+        self.assertEqual(self.set_a_password().status_code, 403)
+
+        self.person.refresh_from_db()
+        self.assertFalse(self.person.has_usable_password())
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
+    def test_with_the_setting_off_staff_set_one_as_before(self):
+        self.assertEqual(self.set_a_password().status_code, 302)
+
+        self.person.refresh_from_db()
+        self.assertTrue(self.person.check_password(NEW_PASSWORD))
+
+    def the_change_page(self):
+        return self.client.get(f'/admin/auth/user/{self.person.pk}/change/')
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_with_the_setting_on_the_account_page_does_not_link_to_the_form(self):
+        self.assertNotContains(self.the_change_page(), f'{self.person.pk}/password/')
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
+    def test_with_the_setting_off_the_account_page_links_to_it_as_before(self):
+        self.assertContains(self.the_change_page(), f'{self.person.pk}/password/')
+
+
+@override_settings(**service.SETTINGS)
+class AddingAnAccountInTheAdmin(TestCase):
+    """The admin's form that creates an account sets its password too."""
+
+    def setUp(self):
+        self.client.force_login(a_person('staff@example.invalid', is_staff=True, is_superuser=True))
+
+    def add_an_account(self):
+        return self.client.post('/admin/auth/user/add/', {
+            'username': 'newcomer', 'password1': NEW_PASSWORD, 'password2': NEW_PASSWORD,
+        })
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_with_the_setting_on_staff_add_no_account(self):
+        self.assertEqual(self.add_an_account().status_code, 403)
+
+        self.assertFalse(User.objects.filter(username='newcomer').exists())
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
+    def test_with_the_setting_off_staff_add_one_as_before(self):
+        self.assertEqual(self.add_an_account().status_code, 302)
+
+        self.assertTrue(User.objects.get(username='newcomer').check_password(NEW_PASSWORD))
+
+
 #: Routes a person can reach without an account that stay open with the
 #: setting on, each with the reason it is not a way in.
 OPEN_WITHOUT_AN_ACCOUNT = {
