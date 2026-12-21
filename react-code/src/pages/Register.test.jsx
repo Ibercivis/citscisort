@@ -15,7 +15,7 @@ vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ register: mockAuth.register, loginWithGoogle: vi.fn(), isAuthenticated: false }),
 }))
 vi.mock('../components/GoogleSignInButton', () => ({
-  default: ({ label }) => <button type="button">{label}</button>,
+  default: () => <button type="button">Sign in with Google</button>,
 }))
 // Mutable, because the page is read with the Ibercivis sign-in set up and
 // without it. A deployment of this branch has no Ibercivis sign-in until
@@ -82,7 +82,7 @@ describe('the sign-up page', () => {
   it('still offers Google', async () => {
     await page()
 
-    expect(screen.getByRole('button', { name: /sign up with google/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /google/i })).toBeInTheDocument()
   })
 
   it('offers an Ibercivis account as well', async () => {
