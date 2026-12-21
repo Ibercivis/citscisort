@@ -33,6 +33,11 @@ import { useIbercivisAccountOnly } from '../services/signInOptionsService';
  * form, as the sign-in page does. The API still refuses that form if the
  * setting is on.
  *
+ * When the API answers, React mounts a new Ibercivis button in another place.
+ * If someone clicked the first button and that sign-in fails, the error is
+ * lost and the new button is enabled. The sign-in page does the same. A fixed
+ * place for the button would move it out of the form from `main`.
+ *
  * The page reads `isConfigured()`, as the button does. If the Ibercivis
  * sign-in is not set up and the setting is on, nobody can create an account,
  * and the page says so. Until the API answers, the page says nothing about it.
