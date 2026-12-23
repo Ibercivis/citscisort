@@ -22,12 +22,10 @@ import {
   Switch,
   Link,
 } from '@mui/material';
-import {
-  Warning as WarningIcon,
-  Delete as DeleteIcon,
-  Public as PublicIcon,
-  Edit as EditIcon,
-} from '@mui/icons-material';
+import WarningIcon from '@mui/icons-material/Warning';
+import DeleteIcon from '@mui/icons-material/Delete';
+import PublicIcon from '@mui/icons-material/Public';
+import EditIcon from '@mui/icons-material/Edit';
 import { useAuth } from '../context/AuthContext';
 import accountService from '../services/accountService';
 import profileService from '../services/profileService';
