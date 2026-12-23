@@ -39,7 +39,7 @@ jobs:
       # Starts the sign-in service, then CitSciSort with `start.sh`, then the
       # checks, and stops the service whatever happened.
       - id: checks
-        uses: Ibercivis/citsci-federation/conformance@conformance-v0.1.19
+        uses: Ibercivis/citsci-federation/conformance@conformance-v0.1.20
         with:
           descriptor: ibercivis-sign-in/citscisort.ts
           start: ./ibercivis-sign-in/start.sh
