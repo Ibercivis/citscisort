@@ -2,11 +2,42 @@
  * How the Ibercivis sign-in checks find their way around CitSciSort: which
  * page to sign in on, what to press, where a person sees their own account.
  * Every label below is one a person reads on the page.
+ *
+ * The checks run twice: with IBERCIVIS_ACCOUNT_ONLY off (`existingAccounts`)
+ * and with it on (`closedState`).
  */
 
-import { absent, setting } from "#conformance-suite";
+import { type Trying, type WayIn, absent, setting } from "#conformance-suite";
 
 const base = setting("CITSCISORT_WEB_BASE_URL", "http://localhost:3020");
+
+// An account `seed_local` makes, with a password and a confirmed address.
+const ada = {
+  email: setting("CITSCISORT_EXISTING_EMAIL", "ada@example.invalid"),
+  password: setting(
+    "CITSCISORT_EXISTING_PASSWORD",
+    "local-development-password",
+  ),
+  shownAs: setting("CITSCISORT_EXISTING_SHOWN_AS", "ada@example.invalid"),
+};
+
+/** A request the web app sends to the API, and the code the API refuses it
+ *  with while IBERCIVIS_ACCOUNT_ONLY is on. */
+function closedRoute(
+  path: string,
+  body: (trying: Trying) => Record<string, string>,
+): WayIn {
+  return {
+    refusal: /"code":\s*"ibercivis_account_only"/,
+    attempt: (trying) =>
+      fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body(trying)),
+        signal: AbortSignal.timeout(5_000),
+      }),
+  };
+}
 
 export default {
   name: "CitSciSort",
@@ -16,19 +47,34 @@ export default {
   ibercivisOffer: (page) =>
     page.getByRole("button", { name: "Sign in with Ibercivis" }),
   profilePath: "/account",
-  registration: absent(
-    "CitSciSort keeps its own registration until IBERCIVIS_ACCOUNT_ONLY " +
-      "closes it, and these checks run with that setting off",
-  ),
 
-  // An account `seed_local` makes, signing in with its password as before.
-  existingAccounts: {
-    email: setting("CITSCISORT_EXISTING_EMAIL", "ada@example.invalid"),
-    password: setting(
-      "CITSCISORT_EXISTING_PASSWORD",
-      "local-development-password",
-    ),
-    shownAs: setting("CITSCISORT_EXISTING_SHOWN_AS", "ada@example.invalid"),
+  existingAccounts: { ...ada, registration: { signUpPath: "/register" } },
+
+  closedState: {
+    account: ada,
+    registration: {
+      signUpPath: "/register",
+      ...closedRoute("/api/auth/registration/", ({ newAddress }) => ({
+        email: newAddress,
+        password1: "a-new-and-long-enough-password",
+        password2: "a-new-and-long-enough-password",
+      })),
+    },
+    passwordSignIn: closedRoute("/api/auth/login/", ({ account }) => ({
+      email: account.email,
+      password: account.password,
+    })),
+    passwordReset: closedRoute("/api/auth/password/reset/", ({ account }) => ({
+      email: account.email,
+    })),
+    // No real Google token can be made here, so the API refuses this one with
+    // the setting off too, but without the code.
+    ownProviders: {
+      Google: closedRoute("/api/auth/google/", () => ({
+        access_token: "not-a-google-token",
+        id_token: "not-a-google-token",
+      })),
+    },
   },
 
   anonymousUse: absent(
@@ -38,10 +84,18 @@ export default {
   mobile: absent("CitSciSort has no mobile app"),
 
   async arrive(page) {
-    // The callback page signs the person in and goes to the dashboard. An
-    // account that has not accepted the current Terms and Privacy Policy is
-    // asked to there, before anything else.
-    await page.waitForURL((url) => url.pathname === "/dashboard");
+    // The callback page signs the person in and goes to the dashboard. With
+    // IBERCIVIS_ACCOUNT_ONLY on, it first offers to link an account that
+    // already has the person's address.
+    const atDashboard = (url: URL) => url.pathname === "/dashboard";
+    const link = page.getByRole("button", { name: "Accept and link account" });
+    await Promise.race([link.waitFor(), page.waitForURL(atDashboard)]);
+    if (await link.isVisible()) {
+      await link.click();
+      await page.waitForURL(atDashboard);
+    }
+    // An account that has not accepted the current Terms and Privacy Policy
+    // is asked to on the dashboard, before anything else.
     // Whether it has to, asked of the API as the web app asks it. The dialog
     // is no answer: it opens only once the app has heard back, which can be
     // after the dashboard is already showing.

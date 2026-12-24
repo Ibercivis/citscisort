@@ -121,6 +121,7 @@ Every `docker compose` command for this stack then names both files, in that
 order. And in `react-code/.env`:
 
 ```sh
+VITE_API_URL=
 VITE_IBERCIVIS_ACCOUNT_ISSUER=https://broker.localtest.me:8443/realms/citsci
 VITE_IBERCIVIS_ACCOUNT_CLIENT_ID=citscisort
 ```
@@ -270,20 +271,25 @@ Ibercivis publishes a set of browser checks that every project offering its
 sign-in passes, from
 [`Ibercivis/citsci-federation`](https://github.com/Ibercivis/citsci-federation),
 whose ADR-0031 says what they are. They sign in through the Ibercivis button
-and arrive as the same person in another application. They sign out of both,
-and check that an existing account still signs in with its password without
-the service. They run with `IBERCIVIS_ACCOUNT_ONLY` off, so CitSciSort's own
-registration stays open and the descriptor skips the check of the sign-up
-page, which holds only once the setting is on.
+and arrive as the same person in another application, and they sign out of
+both. The workflow runs them twice:
+
+- **`open`**, with `IBERCIVIS_ACCOUNT_ONLY` off. An existing account still signs
+  in with its password, without the service, and `/register` still shows
+  CitSciSort's own form.
+- **`closed`**, with `IBERCIVIS_ACCOUNT_ONLY` on. The pages offer only the
+  Ibercivis button, and the API refuses the password, the password reset,
+  registration and Google. An existing account signs in with Ibercivis, and the
+  person links it.
 
 `.github/workflows/ibercivis-sign-in.yml` runs them on this branch, as
 `tests.yml` runs the unit tests, pinned at one release
 (`conformance-vX.Y.Z`). The published action starts the sign-in service, then
-`ibercivis-sign-in/start.sh` brings this stack up against it, seeds it and
-serves the web app on 3020. `ibercivis-sign-in/citscisort.ts` tells the
-checks where things are on these pages: where to sign in, what to press, and
-where a person sees their own account. It is the file to change when one of
-those pages changes. `/account` shows the Ibercivis account id, which is how
+`ibercivis-sign-in/start.sh` brings this stack up against it with the setting
+off or on, seeds it and serves the web app on 3020.
+`ibercivis-sign-in/citscisort.ts` tells the checks where things are on these
+pages: where to sign in, what to press, and where a person sees their own
+account. It is the file to change when one of those pages changes. `/account` shows the Ibercivis account id, which is how
 the checks tell that both applications met the same person.
 
 A failing run uploads the trace and a screenshot of each failing check.
