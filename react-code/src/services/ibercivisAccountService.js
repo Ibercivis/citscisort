@@ -8,7 +8,7 @@ import api from './api';
  *
  * 1. `startSignIn()` sends the person to the Ibercivis sign-in service with a
  *    PKCE challenge, a `state` and a `nonce`. The verifier, the state and the
- *    nonce stay in `sessionStorage` for the length of the round trip.
+ *    nonce stay in `localStorage` for the length of the round trip.
  * 2. The service sends the browser back to `/auth/ibercivis/callback` with an
  *    authorization code. `completeSignIn()` checks the answer, posts the code
  *    with the verifier and the nonce to this project's API, and the API — not
@@ -32,13 +32,20 @@ const CLIENT_ID = import.meta.env.VITE_IBERCIVIS_ACCOUNT_CLIENT_ID || '';
  *  says what that leaves out and why. */
 const SCOPE = 'openid email';
 
-/** Where the verifier, state and nonce wait for the browser to come back. */
-const STORAGE_KEY = 'ibercivis-account-sign-in';
+/** Where the verifier, state and nonce wait for the browser to come back: one
+ *  entry for each sign-in, named by its `state`. The link in the confirmation
+ *  email opens a new tab, and `sessionStorage` would be empty there. */
+const STORAGE_PREFIX = 'ibercivis-account-sign-in.';
 
-/** Said for a state that does not match, for an answer shaped like no answer
- *  this app asked for, and for a callback nothing in this browser started. The
- *  three are one thing to whoever reads it. */
-const NOT_THIS_BROWSER = 'This sign-in did not start in this browser';
+/** Longer than the 30 minutes that the service gives a person to finish. */
+const MAX_AGE_MS = 60 * 60 * 1000;
+
+/** Said when another tab finished the sign-in, when this browser has no record
+ *  of it, and for an answer shaped like no answer this app asked for. The three
+ *  are one thing to whoever reads it. */
+const CANNOT_FINISH = 'This page can no longer finish the sign-in. '
+  + 'If you finished it in another tab, you can close this page. If not, please sign in again. '
+  + 'If you already confirmed your email address, you do not need to confirm it again.';
 
 /** The page the service sends the code back to. */
 export const callbackPath = '/auth/ibercivis/callback';
@@ -86,6 +93,14 @@ async function signInService() {
   }
 }
 
+function deleteExpiredSignIns() {
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(STORAGE_PREFIX)) continue;
+    const kept = JSON.parse(localStorage.getItem(key) || 'null');
+    if (Date.now() - (kept?.startedAt ?? 0) > MAX_AGE_MS) localStorage.removeItem(key);
+  }
+}
+
 /** Step one: leave for the service. Returns nothing — the page navigates. */
 export async function startSignIn() {
   if (!isConfigured()) {
@@ -100,7 +115,11 @@ export async function startSignIn() {
   const state = oauth.generateRandomState();
   const nonce = oauth.generateRandomNonce();
 
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ verifier, state, nonce }));
+  deleteExpiredSignIns();
+  localStorage.setItem(
+    STORAGE_PREFIX + state,
+    JSON.stringify({ verifier, state, nonce, startedAt: Date.now() }),
+  );
 
   const authorize = new URL(service.authorization_endpoint);
   authorize.search = new URLSearchParams({
@@ -122,13 +141,21 @@ export async function startSignIn() {
  * with. `search` is the callback page's query string.
  */
 export async function completeSignIn(search) {
-  const kept = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
+  deleteExpiredSignIns();
+  const params = new URLSearchParams(search);
+  // When another tab finishes the sign-in, the service sends this answer to the
+  // tab that waited. The entry stays: the other tab may not have read it yet.
+  if (params.get('error_description') === 'authentication_expired') {
+    throw new Error(CANNOT_FINISH);
+  }
+  const key = STORAGE_PREFIX + params.get('state');
+  const kept = JSON.parse(localStorage.getItem(key) || 'null');
   // Read once, whatever happens next: a verifier left behind is a verifier
   // that can be replayed.
-  sessionStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(key);
 
   if (!kept) {
-    throw new Error(NOT_THIS_BROWSER);
+    throw new Error(CANNOT_FINISH);
   }
 
   const service = await signInService();
@@ -137,7 +164,7 @@ export async function completeSignIn(search) {
     answer = oauth.validateAuthResponse(
       service,
       { client_id: CLIENT_ID },
-      new URLSearchParams(search),
+      params,
       kept.state,
     );
   } catch (error) {
@@ -146,7 +173,7 @@ export async function completeSignIn(search) {
     if (error instanceof oauth.AuthorizationResponseError) {
       throw new Error(error.error_description || 'The sign-in was not completed');
     }
-    throw new Error(NOT_THIS_BROWSER, { cause: error });
+    throw new Error(CANNOT_FINISH, { cause: error });
   }
 
   const code = answer.get('code');

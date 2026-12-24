@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * The browser's half of signing in with an Ibercivis account.
@@ -26,8 +26,15 @@ let service
 let assigned
 let requested
 
-beforeEach(async () => {
+const loadService = async () => {
   vi.resetModules()
+  api = (await import('./api')).default
+  api.post.mockResolvedValue({ data: { key: 'the-api-token' } })
+  api.get.mockResolvedValue({ data: { pk: 1, email: 'arrival@example.invalid' } })
+  service = await import('./ibercivisAccountService')
+}
+
+beforeEach(async () => {
   vi.stubEnv('VITE_IBERCIVIS_ACCOUNT_ISSUER', ISSUER)
   vi.stubEnv('VITE_IBERCIVIS_ACCOUNT_CLIENT_ID', CLIENT_ID)
 
@@ -52,13 +59,11 @@ beforeEach(async () => {
     )
   })
 
-  api = (await import('./api')).default
-  api.post.mockResolvedValue({ data: { key: 'the-api-token' } })
-  api.get.mockResolvedValue({ data: { pk: 1, email: 'arrival@example.invalid' } })
-  service = await import('./ibercivisAccountService')
+  await loadService()
 })
 
-const leaving = () => new URL(assigned[0]).searchParams
+const leaving = () => new URL(assigned.at(-1)).searchParams
+const keptFor = (state) => JSON.parse(localStorage.getItem(`ibercivis-account-sign-in.${state}`))
 
 describe('leaving for the Ibercivis sign-in service', () => {
   it('asks only for a code, never for a token in the browser', async () => {
@@ -71,7 +76,7 @@ describe('leaving for the Ibercivis sign-in service', () => {
     await service.startSignIn()
 
     const sent = leaving()
-    const kept = JSON.parse(sessionStorage.getItem('ibercivis-account-sign-in'))
+    const kept = keptFor(sent.get('state'))
     expect(sent.get('code_challenge_method')).toBe('S256')
     expect(sent.get('code_challenge')).not.toBe(kept.verifier)
     expect(sent.get('code_challenge')).toMatch(/^[\w-]{43}$/)
@@ -81,7 +86,7 @@ describe('leaving for the Ibercivis sign-in service', () => {
     await service.startSignIn()
 
     const sent = leaving()
-    const kept = JSON.parse(sessionStorage.getItem('ibercivis-account-sign-in'))
+    const kept = keptFor(sent.get('state'))
     expect(sent.get('state')).toBe(kept.state)
     expect(sent.get('nonce')).toBe(kept.nonce)
     expect(kept.nonce.length).toBeGreaterThan(20)
@@ -121,9 +126,9 @@ describe('leaving for the Ibercivis sign-in service', () => {
 
   it('chooses a fresh verifier, state and nonce every time', async () => {
     await service.startSignIn()
-    const first = JSON.parse(sessionStorage.getItem('ibercivis-account-sign-in'))
+    const first = keptFor(leaving().get('state'))
     await service.startSignIn()
-    const second = JSON.parse(sessionStorage.getItem('ibercivis-account-sign-in'))
+    const second = keptFor(leaving().get('state'))
 
     expect(second.verifier).not.toBe(first.verifier)
     expect(second.state).not.toBe(first.state)
@@ -131,10 +136,73 @@ describe('leaving for the Ibercivis sign-in service', () => {
   })
 })
 
+describe('coming back in another tab', () => {
+  // A newly opened tab has an empty `sessionStorage`.
+  const openTab = async () => {
+    sessionStorage.clear()
+    await loadService()
+  }
+
+  it('finishes the sign-in that the first tab started', async () => {
+    await service.startSignIn()
+    const sent = leaving()
+    await openTab()
+
+    await service.completeSignIn(`?code=a-code&state=${sent.get('state')}`)
+
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/auth/ibercivis/',
+      expect.objectContaining({ code: 'a-code', nonce: sent.get('nonce') }),
+    )
+  })
+
+  it('still finishes when the first tab comes back before it', async () => {
+    await service.startSignIn()
+    const state = leaving().get('state')
+
+    // The service sends the first tab back with this when another tab finishes.
+    await expect(service.completeSignIn(
+      `?error=temporarily_unavailable&error_description=authentication_expired&state=${state}`,
+    )).rejects.toThrow(/can no longer finish/)
+    await openTab()
+    await service.completeSignIn(`?code=a-code&state=${state}`)
+
+    expect(localStorage.getItem('token')).toBe('the-api-token')
+  })
+})
+
+describe('a sign-in nobody finished in an hour', () => {
+  afterEach(() => vi.useRealTimers())
+
+  const abandon = async () => {
+    await service.startSignIn()
+    vi.setSystemTime(Date.now() + 61 * 60_000)
+    return leaving().get('state')
+  }
+
+  it('does not finish any more', async () => {
+    const state = await abandon()
+
+    await expect(service.completeSignIn(`?code=a-code&state=${state}`)).rejects.toThrow()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('is deleted when the next one starts', async () => {
+    localStorage.setItem('user', '{}')
+    const abandoned = await abandon()
+
+    await service.startSignIn()
+
+    expect(keptFor(abandoned)).toBeNull()
+    expect(keptFor(leaving().get('state'))).not.toBeNull()
+    expect(localStorage.getItem('user')).toBe('{}')
+  })
+})
+
 describe('coming back with a code', () => {
   const start = async () => {
     await service.startSignIn()
-    return JSON.parse(sessionStorage.getItem('ibercivis-account-sign-in'))
+    return keptFor(leaving().get('state'))
   }
 
   it('hands the code to this project’s API with the verifier and the nonce', async () => {
@@ -181,14 +249,14 @@ describe('coming back with a code', () => {
 
     await expect(
       service.completeSignIn('?code=a-code&state=someone-elses-state'),
-    ).rejects.toThrow(/did not start in this browser/)
+    ).rejects.toThrow(/can no longer finish/)
     expect(api.post).not.toHaveBeenCalled()
   })
 
   it('refuses a code when this browser started no sign-in', async () => {
     await expect(
       service.completeSignIn('?code=a-code&state=whatever'),
-    ).rejects.toThrow(/did not start in this browser/)
+    ).rejects.toThrow(/can no longer finish/)
     expect(api.post).not.toHaveBeenCalled()
   })
 
@@ -212,7 +280,7 @@ describe('coming back with a code', () => {
 
     await expect(
       service.completeSignIn('?error=access_denied&error_description=Trust+me'),
-    ).rejects.toThrow(/did not start in this browser/)
+    ).rejects.toThrow(/can no longer finish/)
     expect(api.post).not.toHaveBeenCalled()
   })
 
@@ -221,7 +289,7 @@ describe('coming back with a code', () => {
 
     await service.completeSignIn(`?code=a-code&state=${kept.state}`)
 
-    expect(sessionStorage.getItem('ibercivis-account-sign-in')).toBeNull()
+    expect(keptFor(kept.state)).toBeNull()
   })
 
   it('carries on when the profile is still behind the legal step', async () => {
