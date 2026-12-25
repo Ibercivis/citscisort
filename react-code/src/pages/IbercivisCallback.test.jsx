@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { CURRENT_TERMS_VERSION, CURRENT_PRIVACY_VERSION } from '../config/legal'
+import { CannotFinish } from '../services/ibercivisAccountService'
 import IbercivisCallback from './IbercivisCallback'
 
 const complete = vi.fn()
@@ -56,5 +57,25 @@ describe('linking an existing CitSciSort account', () => {
     expect(await screen.findByText('Account home')).toBeInTheDocument()
     expect(accept).toHaveBeenCalledWith('one-use')
     expect(complete).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('coming back without a sign-in', () => {
+  it('does not call it an error when the page can no longer finish', async () => {
+    complete.mockRejectedValue(new CannotFinish())
+    render(<MemoryRouter><IbercivisCallback /></MemoryRouter>)
+
+    expect(await screen.findByRole('alert')).toHaveClass('MuiAlert-colorInfo')
+    expect(screen.getByRole('alert')).toHaveTextContent(/can no longer finish.*sign in again/i)
+    expect(screen.queryByText('Not signed in')).toBeNull()
+  })
+
+  it('says why the sign-in failed', async () => {
+    complete.mockRejectedValue(new Error('No thanks'))
+    render(<MemoryRouter><IbercivisCallback /></MemoryRouter>)
+
+    expect(await screen.findByRole('alert')).toHaveClass('MuiAlert-colorError')
+    expect(screen.getByRole('alert')).toHaveTextContent('No thanks')
+    expect(screen.getByText('Not signed in')).toBeInTheDocument()
   })
 })

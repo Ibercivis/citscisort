@@ -171,25 +171,34 @@ describe('coming back in another tab', () => {
   })
 })
 
-describe('a sign-in nobody finished in an hour', () => {
+describe('a sign-in that takes a long time', () => {
   afterEach(() => vi.useRealTimers())
 
-  const abandon = async () => {
+  const startAndWait = async (hours) => {
     await service.startSignIn()
-    vi.setSystemTime(Date.now() + 61 * 60_000)
+    vi.setSystemTime(Date.now() + hours * 60 * 60_000)
     return leaving().get('state')
   }
 
-  it('does not finish any more', async () => {
-    const state = await abandon()
+  it('finishes after the person leaves the password page open for hours', async () => {
+    const state = await startAndWait(8)
 
-    await expect(service.completeSignIn(`?code=a-code&state=${state}`)).rejects.toThrow()
+    await service.completeSignIn(`?code=a-code&state=${state}`)
+
+    expect(localStorage.getItem('token')).toBe('the-api-token')
+  })
+
+  it('does not finish after a day', async () => {
+    const state = await startAndWait(25)
+
+    await expect(service.completeSignIn(`?code=a-code&state=${state}`))
+      .rejects.toBeInstanceOf(service.CannotFinish)
     expect(api.post).not.toHaveBeenCalled()
   })
 
-  it('is deleted when the next one starts', async () => {
+  it('is deleted when the next one starts after a day', async () => {
     localStorage.setItem('user', '{}')
-    const abandoned = await abandon()
+    const abandoned = await startAndWait(25)
 
     await service.startSignIn()
 
@@ -197,6 +206,21 @@ describe('a sign-in nobody finished in an hour', () => {
     expect(keptFor(leaving().get('state'))).not.toBeNull()
     expect(localStorage.getItem('user')).toBe('{}')
   })
+})
+
+describe('an entry that cannot be read', () => {
+  it.each(['{not json', 'null', '{"startedAt":"not a time"}'])(
+    'is deleted, and does not stop a new sign-in: %s',
+    async (entry) => {
+      localStorage.setItem('ibercivis-account-sign-in.damaged', entry)
+
+      await service.startSignIn()
+      await service.completeSignIn(`?code=a-code&state=${leaving().get('state')}`)
+
+      expect(localStorage.getItem('ibercivis-account-sign-in.damaged')).toBeNull()
+      expect(localStorage.getItem('token')).toBe('the-api-token')
+    },
+  )
 })
 
 describe('coming back with a code', () => {

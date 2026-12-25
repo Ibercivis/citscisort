@@ -37,15 +37,24 @@ const SCOPE = 'openid email';
  *  email opens a new tab, and `sessionStorage` would be empty there. */
 const STORAGE_PREFIX = 'ibercivis-account-sign-in.';
 
-/** Longer than the 30 minutes that the service gives a person to finish. */
-const MAX_AGE_MS = 60 * 60 * 1000;
+/** The service sets no total limit: a person can leave its password page open
+ *  for hours, and still come back with a valid code. After a day, a sign-in
+ *  counts as abandoned. */
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-/** Said when another tab finished the sign-in, when this browser has no record
+/** Thrown when another tab finished the sign-in, when this browser has no record
  *  of it, and for an answer shaped like no answer this app asked for. The three
  *  are one thing to whoever reads it. */
-const CANNOT_FINISH = 'This page can no longer finish the sign-in. '
-  + 'If you finished it in another tab, you can close this page. If not, please sign in again. '
-  + 'If you already confirmed your email address, you do not need to confirm it again.';
+export class CannotFinish extends Error {
+  constructor(options) {
+    super(
+      'This page can no longer finish the sign-in. '
+        + 'If you finished it in another tab, you can close this page. If not, please sign in again. '
+        + 'If you already confirmed your email address, you do not need to confirm it again.',
+      options,
+    );
+  }
+}
 
 /** The page the service sends the code back to. */
 export const callbackPath = '/auth/ibercivis/callback';
@@ -93,11 +102,20 @@ async function signInService() {
   }
 }
 
+/** False too for an entry that cannot be read, which would otherwise stop every
+ *  later sign-in. */
+function canStillFinish(entry) {
+  try {
+    return Date.now() - JSON.parse(entry).startedAt <= MAX_AGE_MS;
+  } catch {
+    return false;
+  }
+}
+
 function deleteExpiredSignIns() {
   for (const key of Object.keys(localStorage)) {
     if (!key.startsWith(STORAGE_PREFIX)) continue;
-    const kept = JSON.parse(localStorage.getItem(key) || 'null');
-    if (Date.now() - (kept?.startedAt ?? 0) > MAX_AGE_MS) localStorage.removeItem(key);
+    if (!canStillFinish(localStorage.getItem(key))) localStorage.removeItem(key);
   }
 }
 
@@ -146,7 +164,7 @@ export async function completeSignIn(search) {
   // When another tab finishes the sign-in, the service sends this answer to the
   // tab that waited. The entry stays: the other tab may not have read it yet.
   if (params.get('error_description') === 'authentication_expired') {
-    throw new Error(CANNOT_FINISH);
+    throw new CannotFinish();
   }
   const key = STORAGE_PREFIX + params.get('state');
   const kept = JSON.parse(localStorage.getItem(key) || 'null');
@@ -155,7 +173,7 @@ export async function completeSignIn(search) {
   localStorage.removeItem(key);
 
   if (!kept) {
-    throw new Error(CANNOT_FINISH);
+    throw new CannotFinish();
   }
 
   const service = await signInService();
@@ -173,7 +191,7 @@ export async function completeSignIn(search) {
     if (error instanceof oauth.AuthorizationResponseError) {
       throw new Error(error.error_description || 'The sign-in was not completed');
     }
-    throw new Error(CANNOT_FINISH, { cause: error });
+    throw new CannotFinish({ cause: error });
   }
 
   const code = answer.get('code');
