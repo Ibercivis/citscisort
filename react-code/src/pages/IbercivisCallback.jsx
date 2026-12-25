@@ -3,6 +3,7 @@ import { useNavigate, Link as RouterLink, useLocation } from 'react-router-dom';
 import { Alert, Box, Button, CircularProgress, Link, Paper, Stack, Typography } from '@mui/material';
 import { CURRENT_TERMS_VERSION, CURRENT_PRIVACY_VERSION } from '../config/legal';
 import { useAuth } from '../context/AuthContext';
+import { CannotFinish } from '../services/ibercivisAccountService';
 
 function signInError(error) {
   return error.response?.data?.non_field_errors?.[0]
@@ -45,6 +46,8 @@ const IbercivisCallback = () => {
   const { completeIbercivisSignIn, acceptIbercivisLink } = useAuth();
   const [offer, setOffer] = useState(null);
   const [problem, setProblem] = useState('');
+  // Not an error: the person usually finished in another tab.
+  const [expired, setExpired] = useState(false);
   // The code may be redeemed once. A second run — React's development double
   // render, or a refresh — would post a code the service has already spent.
   const started = useRef(false);
@@ -64,7 +67,10 @@ const IbercivisCallback = () => {
           setOffer(result);
         }
       })
-      .catch((error) => setProblem(signInError(error)));
+      .catch((error) => {
+        setExpired(error instanceof CannotFinish);
+        setProblem(signInError(error));
+      });
   }, [completeIbercivisSignIn, location.search, navigate]);
 
   const accept = async () => {
@@ -88,8 +94,10 @@ const IbercivisCallback = () => {
           />
         ) : problem ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Typography component="h1" variant="h6">Not signed in</Typography>
-            <Alert severity="error">{problem}</Alert>
+            <Typography component="h1" variant="h6">
+              {expired ? 'This page has expired' : 'Not signed in'}
+            </Typography>
+            <Alert severity={expired ? 'info' : 'error'}>{problem}</Alert>
             <Button component={RouterLink} to="/login" variant="contained">
               Back to sign in
             </Button>
