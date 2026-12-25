@@ -216,7 +216,8 @@ did.
 Signing out of an account that signed in this way ends the session at the
 service too, so the next press of the button asks for a password again. The
 browser goes through the service's own sign-out and comes back to
-`FRONTEND_URL`.
+`FRONTEND_URL`. The "Log out" button of the admin does the same, and it signs the
+person out of the web app too.
 
 The service accepts that address only when it is exactly the base URL its
 registration for this project declares. A trailing slash on `FRONTEND_URL` is

@@ -5,8 +5,9 @@ from rest_framework.authtoken.models import Token
 class IbercivisIdToken(models.Model):
     """The ID token of the last Ibercivis sign-in, kept for signing out.
 
-    Read by `IbercivisAccountLogoutView` in `ibercivis_account.py`, and by
-    nothing else: the account's details were taken out of it at sign-in.
+    Read by `IbercivisAccountLogoutView` and `admin_logout` in
+    `ibercivis_account.py`, and by nothing else: the account's details were
+    taken out of it at sign-in.
 
     It hangs off the API token rather than the user, so it goes when the token
     goes — at sign-out, and anywhere else a token is deleted.

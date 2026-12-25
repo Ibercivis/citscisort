@@ -32,6 +32,7 @@ What this module exists for, in one line each:
 - `IbercivisAccountLogoutView` — signing out here signs out of the service too.
   Without that, the next person to press the button on a shared computer is
   signed straight back in as the last one, with no password asked.
+- `admin_logout` — the same for the admin's own "Log out" button.
 """
 import logging
 from urllib.parse import urlencode
@@ -46,9 +47,11 @@ from dj_rest_auth.registration.serializers import SocialLoginSerializer
 from dj_rest_auth.registration.views import SocialLoginView
 from dj_rest_auth.views import LogoutView
 from django.conf import settings
+from django.contrib import admin
 from django.contrib.auth import get_user_model, login as django_login
 from django.db import IntegrityError, transaction
 from django.http import Http404
+from django.shortcuts import redirect
 from rest_framework import serializers
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 from rest_framework.permissions import AllowAny
@@ -441,3 +444,25 @@ class IbercivisAccountLogoutView(LogoutView):
             if url:
                 response.data['redirect_url'] = url
         return response
+
+
+def admin_logout(request):
+    """The admin's own sign-out, which also signs out of the service.
+
+    The browser posts the admin's form itself, so the answer is a redirect to
+    the service and not the address `IbercivisAccountLogoutView` gives the web
+    app. An account with no Ibercivis sign-in to end, or a service that cannot
+    be reached, gets the admin's "Logged out" page.
+    """
+    kept = IbercivisIdToken.objects.select_related('token').filter(
+        token__user_id=request.user.pk,
+    ).first()
+
+    response = admin.site.logout(request)
+
+    if kept is None:
+        return response
+    # Without this the web app in the same browser stays signed in.
+    kept.token.delete()
+    url = service_sign_out_url(kept.id_token)
+    return redirect(url) if url else response

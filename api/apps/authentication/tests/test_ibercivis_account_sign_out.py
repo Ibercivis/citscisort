@@ -12,8 +12,10 @@ from unittest.mock import patch
 
 import requests
 from allauth.account.models import EmailAddress
+from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
+from django.urls import reverse
 
 from . import ibercivis_service as service
 
@@ -22,8 +24,10 @@ User = get_user_model()
 SIGN_IN = '/api/auth/ibercivis/'
 SIGN_OUT = '/api/auth/logout/'
 WHO_AM_I = '/api/auth/user/'
+ADMIN = '/admin/'
 HOME = 'http://localhost:3020'
 NONCE = 'the-nonce-the-browser-chose'
+SUBJECT = '9f1b0c7e-0000-4000-8000-000000000002'
 
 #: The providers with the Ibercivis entry taken out, as `settings.py` declares
 #: them when no issuer is configured.
@@ -160,3 +164,90 @@ class SigningOutOfAnAccountWithAPassword(TestCase):
         self.assertEqual(requests_made.discovery_requests, [])
         still = self.client.get(WHO_AM_I, HTTP_AUTHORIZATION=f'Token {key}')
         self.assertEqual(still.status_code, 401)
+
+
+@override_settings(FRONTEND_URL=HOME, **service.SETTINGS)
+class SigningOutOfTheAdmin(TestCase):
+    """The admin accepts the session an Ibercivis sign-in opens, so its own
+    "Log out" button ends the session at the service too."""
+
+    def setUp(self):
+        self.staff = User.objects.create_user(
+            username='staff_abcd1234', email='staff@example.invalid', is_staff=True,
+        )
+        # allauth opens no session for an account without a confirmed address.
+        EmailAddress.objects.create(
+            user=self.staff, email=self.staff.email, verified=True, primary=True,
+        )
+        SocialAccount.objects.create(user=self.staff, provider='ibercivis', uid=SUBJECT)
+
+    def sign_in(self):
+        """Sign in with Ibercivis, and return this API's key and the ID token."""
+        id_token = service.id_token(subject=SUBJECT, email=self.staff.email)
+        with service.answering(token_response={
+            'access_token': 'an-access-token',
+            'id_token': id_token,
+            'expires_in': 300,
+        }):
+            response = self.client.post(SIGN_IN, arrival(), content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()['key'], id_token
+
+    def sign_out(self):
+        with service.answering(token_response={}) as requests_made:
+            return self.client.post(reverse('admin:logout')), requests_made
+
+    def assert_the_admin_is_closed(self):
+        self.assertRedirects(
+            self.client.get(ADMIN), f'/admin/login/?next={ADMIN}', fetch_redirect_response=False,
+        )
+
+    def test_the_browser_goes_to_the_service_s_sign_out(self):
+        _, id_token = self.sign_in()
+
+        response, _ = self.sign_out()
+
+        self.assertEqual(response.status_code, 302)
+        address, _, query = response['Location'].partition('?')
+        self.assertEqual(address, service.END_SESSION_ENDPOINT)
+        self.assertEqual(parse_qs(query), {
+            'id_token_hint': [id_token],
+            'post_logout_redirect_uri': [HOME],
+        })
+
+    def test_the_admin_asks_for_a_sign_in_again(self):
+        self.sign_in()
+        self.assertEqual(self.client.get(ADMIN).status_code, 200)
+
+        self.sign_out()
+
+        self.assert_the_admin_is_closed()
+
+    def test_the_web_app_s_token_stops_working(self):
+        key, _ = self.sign_in()
+
+        self.sign_out()
+
+        response = self.client.get(WHO_AM_I, HTTP_AUTHORIZATION=f'Token {key}')
+        self.assertEqual(response.status_code, 401)
+
+    def test_a_service_that_cannot_be_reached_still_leaves_the_admin_signed_out(self):
+        self.sign_in()
+
+        with patch(
+            'allauth.socialaccount.providers.openid_connect.views.requests.get',
+            side_effect=requests.ConnectionError('the service is down'),
+        ), self.assertLogs('apps.authentication.ibercivis_account', 'WARNING'):
+            response = self.client.post(reverse('admin:logout'))
+
+        self.assertTemplateUsed(response, 'registration/logged_out.html')
+        self.assert_the_admin_is_closed()
+
+    def test_a_staff_account_with_no_ibercivis_sign_in_gets_the_admin_s_own_page(self):
+        self.client.force_login(self.staff)
+
+        response, requests_made = self.sign_out()
+
+        self.assertTemplateUsed(response, 'registration/logged_out.html')
+        self.assertEqual(requests_made.discovery_requests, [])
+        self.assert_the_admin_is_closed()
