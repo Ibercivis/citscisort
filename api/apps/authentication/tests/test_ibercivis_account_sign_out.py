@@ -260,6 +260,18 @@ class SigningOutOfTheAdmin(TestCase):
         still = self.client.get(WHO_AM_I, HTTP_AUTHORIZATION=f'Token {key}')
         self.assertEqual(still.status_code, 401)
 
+    def test_a_link_to_the_sign_out_ends_nothing(self):
+        """Another site can send the browser here with a GET, which no CSRF
+        check covers."""
+        key, _ = self.sign_in()
+
+        response = self.client.get(reverse('admin:logout'))
+
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(self.client.get(ADMIN).status_code, 200)
+        still = self.client.get(WHO_AM_I, HTTP_AUTHORIZATION=f'Token {key}')
+        self.assertEqual(still.status_code, 200)
+
     def test_a_staff_account_with_no_ibercivis_sign_in_gets_the_admin_s_own_page(self):
         self.client.force_login(self.staff)
 

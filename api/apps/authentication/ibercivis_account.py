@@ -52,6 +52,7 @@ from django.contrib.auth import get_user_model, login as django_login
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.shortcuts import redirect
+from django.views.decorators.http import require_POST
 from rest_framework import serializers
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 from rest_framework.permissions import AllowAny
@@ -450,6 +451,7 @@ class IbercivisAccountLogoutView(LogoutView):
         return response
 
 
+@require_POST
 def admin_logout(request):
     """The admin's own sign-out, which also signs out of the service.
 
