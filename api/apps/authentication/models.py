@@ -10,7 +10,9 @@ class IbercivisIdToken(models.Model):
     taken out of it at sign-in.
 
     It hangs off the API token rather than the user, so it goes when the token
-    goes — at sign-out, and anywhere else a token is deleted.
+    goes — at sign-out, and anywhere else a token is deleted. The Django session
+    of each browser keeps a copy of its own sign-in's, which `admin_logout`
+    reads first: a sign-out in another browser deletes this row.
     """
     token = models.OneToOneField(
         Token,

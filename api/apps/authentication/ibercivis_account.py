@@ -350,6 +350,8 @@ class IbercivisAccountLoginView(SocialLoginView):
             token=self.token,
             defaults={'id_token': self.request.ibercivis_id_token},
         )
+        # The admin's session is this browser's own, and outlives the API token.
+        self.request.session['ibercivis_id_token'] = self.request.ibercivis_id_token
 
     @property
     def callback_url(self):
@@ -378,6 +380,8 @@ class AcceptIbercivisLinkView(IbercivisAccountLoginView):
         # admin reads it. This one never passes through allauth's sign-in, so
         # without this a staff member would sign in twice to reach the admin.
         django_login(self.request, self.user, backend='django.contrib.auth.backends.ModelBackend')
+        # Again: `django_login` empties a session another account had open here.
+        self.request.session['ibercivis_id_token'] = self.request.ibercivis_id_token
 
 
 #: How long a sign-out waits for the service's discovery document, in seconds.
@@ -457,12 +461,13 @@ def admin_logout(request):
     kept = IbercivisIdToken.objects.select_related('token').filter(
         token__user_id=request.user.pk,
     ).first()
+    # Read first: the sign-out empties the session.
+    id_token = request.session.get('ibercivis_id_token') or (kept and kept.id_token)
 
     response = admin.site.logout(request)
 
-    if kept is None:
-        return response
-    # Without this the web app in the same browser stays signed in.
-    kept.token.delete()
-    url = service_sign_out_url(kept.id_token)
+    if kept:
+        # Without this the web app in the same browser stays signed in.
+        kept.token.delete()
+    url = service_sign_out_url(id_token) if id_token else None
     return redirect(url) if url else response
