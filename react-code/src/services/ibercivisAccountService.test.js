@@ -163,7 +163,7 @@ describe('coming back in another tab', () => {
     // The service sends the first tab back with this when another tab finishes.
     await expect(service.completeSignIn(
       `?error=temporarily_unavailable&error_description=authentication_expired&state=${state}`,
-    )).rejects.toThrow(/can no longer finish/)
+    )).rejects.toBeInstanceOf(service.CannotFinish)
     await openTab()
     await service.completeSignIn(`?code=a-code&state=${state}`)
 
@@ -292,6 +292,20 @@ describe('coming back with a code', () => {
         `?error=access_denied&error_description=No+thanks&state=${kept.state}`,
       ),
     ).rejects.toThrow('No thanks')
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('reports an answer from another service as a failure, not as a used page', async () => {
+    const kept = await start()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const failure = await service.completeSignIn(
+      `?code=a-code&state=${kept.state}&iss=http://another-service.invalid`,
+    ).catch((error) => error)
+
+    expect(failure).not.toBeInstanceOf(service.CannotFinish)
+    expect(failure.message).toMatch(/did not work/)
+    expect(logged).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('"iss"'))
     expect(api.post).not.toHaveBeenCalled()
   })
 

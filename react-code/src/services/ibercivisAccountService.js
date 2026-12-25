@@ -42,16 +42,14 @@ const STORAGE_PREFIX = 'ibercivis-account-sign-in.';
  *  counts as abandoned. */
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-/** Thrown when another tab finished the sign-in, when this browser has no record
- *  of it, and for an answer shaped like no answer this app asked for. The three
- *  are one thing to whoever reads it. */
+/** Thrown when another tab finished the sign-in, and when this browser has no
+ *  record of it. The two are one thing to whoever reads it. */
 export class CannotFinish extends Error {
-  constructor(options) {
+  constructor() {
     super(
       'This page can no longer finish the sign-in. '
         + 'If you finished it in another tab, you can close this page. If not, please sign in again. '
         + 'If you already confirmed your email address, you do not need to confirm it again.',
-      options,
     );
   }
 }
@@ -191,7 +189,12 @@ export async function completeSignIn(search) {
     if (error instanceof oauth.AuthorizationResponseError) {
       throw new Error(error.error_description || 'The sign-in was not completed');
     }
-    throw new CannotFinish({ cause: error });
+    // Only the message: the error itself holds the authorization code.
+    console.error('The answer of the Ibercivis sign-in service is not valid:', error.message);
+    throw new Error(
+      'Signing in with your Ibercivis account did not work. Please try again.',
+      { cause: error },
+    );
   }
 
   const code = answer.get('code');
