@@ -226,7 +226,8 @@ taken off. Any other disagreement leaves the person on the service's
 
 The ID token from the sign-in is kept for this, in
 `authentication.IbercivisIdToken`, one row per API token, and is deleted with
-the token.
+the token. The browser's Django session keeps it too, so the admin's "Log out"
+still ends the session at the service after a sign-out in another browser.
 
 ### Closing every other way in
 

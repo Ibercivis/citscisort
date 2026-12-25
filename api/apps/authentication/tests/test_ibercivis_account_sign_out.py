@@ -215,6 +215,21 @@ class SigningOutOfTheAdmin(TestCase):
             'post_logout_redirect_uri': [HOME],
         })
 
+    def test_a_sign_out_in_another_browser_first_changes_nothing(self):
+        """That sign-out deletes the account's one API token and its ID token,
+        and this browser is still signed in to the admin and at the service."""
+        self.sign_in()
+        this_browser, self.client = self.client, self.client_class()
+        self.sign_in()
+        self.sign_out()
+        self.client = this_browser
+
+        response, _ = self.sign_out()
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response['Location'].startswith(service.END_SESSION_ENDPOINT + '?'))
+        self.assert_the_admin_is_closed()
+
     def test_the_admin_asks_for_a_sign_in_again(self):
         self.sign_in()
         self.assertEqual(self.client.get(ADMIN).status_code, 200)
