@@ -363,6 +363,7 @@ OPEN_WITHOUT_AN_ACCOUNT = {
     'admin-sign-in-link': 'takes only a link printed by a shell on the server',
     'rest_logout': 'ends a sign-in',
     'api/auth/logout/': 'ends a sign-in; the same view, ahead of the one above',
+    'admin-logout': 'ends a sign-in',
     'csrf-token': 'sets a cookie',
     'sign-in-options': 'says whether this setting is on',
     'schema': 'the API description',

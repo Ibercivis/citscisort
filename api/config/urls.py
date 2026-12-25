@@ -8,12 +8,14 @@ from django.conf.urls.static import static
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
 from apps.authentication.admin_sign_in_link import admin_sign_in
-from apps.authentication.ibercivis_account import IbercivisAccountLogoutView
+from apps.authentication.ibercivis_account import IbercivisAccountLogoutView, admin_logout
 from apps.classifications.well_known import stats_json
 
 urlpatterns = [
     # Ahead of the admin, whose catch-all would answer it otherwise.
     path('admin/sign-in/<str:uidb64>/<str:token>/', admin_sign_in, name='admin-sign-in-link'),
+    # In place of the admin's own sign-out, which it extends; see the view.
+    path('admin/logout/', admin.site.admin_view(admin_logout), name='admin-logout'),
     path('admin/', admin.site.urls),
 
     # Public, unauthenticated project stats snapshot (cross-project standard v1.0)
