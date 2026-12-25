@@ -247,7 +247,7 @@ class SigningOutOfTheAdmin(TestCase):
         self.assertEqual(response.status_code, 401)
 
     def test_a_service_that_cannot_be_reached_still_leaves_the_admin_signed_out(self):
-        self.sign_in()
+        key, _ = self.sign_in()
 
         with patch(
             'allauth.socialaccount.providers.openid_connect.views.requests.get',
@@ -257,6 +257,8 @@ class SigningOutOfTheAdmin(TestCase):
 
         self.assertTemplateUsed(response, 'registration/logged_out.html')
         self.assert_the_admin_is_closed()
+        still = self.client.get(WHO_AM_I, HTTP_AUTHORIZATION=f'Token {key}')
+        self.assertEqual(still.status_code, 401)
 
     def test_a_staff_account_with_no_ibercivis_sign_in_gets_the_admin_s_own_page(self):
         self.client.force_login(self.staff)
